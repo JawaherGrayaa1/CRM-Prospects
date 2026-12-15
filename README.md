@@ -1,0 +1,114 @@
+# WIND ERP: automated prospecting module (MVP)
+
+Define an ideal customer profile (ICP), and the module searches Tunisian businesses
+(Overture Maps + OpenStreetMap), merges duplicates across sources, reads company
+websites for missing emails and phones, scores and ranks each company against the ICP
+(explainable rules, plus AI when configured), and saves the result as a lead list your
+team validates or rejects and exports to CSV.
+
+Multi-tenant from day one: every partner's data is isolated by Postgres row-level
+security. See [docs/architecture.md](docs/architecture.md) for the design and the
+decisions behind it.
+
+```
+backend/    Python 3.12 · FastAPI · SQLAlchemy 2 (async) · Alembic · PostgreSQL 16
+frontend/   Angular 22 (standalone components, signals)
+deploy/     Postgres init (roles)
+docs/       architecture and decisions
+```
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env               # set WP_JWT_SECRET; optionally an LLM provider
+docker compose up -d --build       # db, migrations, api, 2 workers, web
+```
+
+Load the reference places once (about 1 minute). Put the Geofabrik Tunisia shapefiles
+(`tunisia-latest-free.shp.zip`, unzipped) in `data/osm/` first; they are used for
+governorate boundaries and as the OSM source:
+
+```bash
+docker compose --profile tools run --rm places-loader
+```
+
+Then open http://localhost:8080, sign in with any partner id (dev login), create a
+profile and click **Enregistrer et lancer la recherche**. API docs:
+http://localhost:8000/api/docs.
+
+## Local development (without Docker)
+
+Needs PostgreSQL 16, Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 22.
+
+```bash
+# database: roles + databases (adjust for your Postgres superuser)
+sudo -u postgres psql -c "CREATE ROLE wind_owner LOGIN PASSWORD 'wind_owner'"
+sudo -u postgres psql -c "CREATE ROLE wind_app LOGIN PASSWORD 'wind_app' NOBYPASSRLS"
+sudo -u postgres psql -c "CREATE DATABASE wind OWNER wind_owner"
+sudo -u postgres psql -c "CREATE DATABASE wind_test OWNER wind_owner"
+sudo -u postgres psql -d wind -c "ALTER SCHEMA public OWNER TO wind_owner"
+sudo -u postgres psql -d wind_test -c "ALTER SCHEMA public OWNER TO wind_owner"
+
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run python -m app.cli extract-overture --out ../data/overture_tn_places.parquet
+uv run python -m app.cli load-places \
+  --admin-areas ../data/osm/gis_osm_adminareas_a_free_1 \
+  --overture ../data/overture_tn_places.parquet --osm-dir ../data/osm --osm-release 2026-12-09
+uv run uvicorn app.main:app --reload --port 8000      # terminal 1
+uv run python -m app.worker                           # terminal 2
+
+cd ../frontend && npm install && npx ng serve         # terminal 3 → http://localhost:4200
+```
+
+### Tests
+
+```bash
+cd backend && uv run pytest -q     # needs the wind_test database above
+```
+
+29 tests: normalisation and scoring rules, cross-source merging, the website reader
+(robots.txt, extraction, SSRF guard), tenant isolation through the API and in raw SQL,
+the job queue (SKIP LOCKED, retries, final failure), and the full flow ICP → list →
+review → CSV export.
+
+## Configuration
+
+All settings are environment variables prefixed `WP_` (see
+`backend/app/core/config.py` and `.env.example`). The important ones:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WP_DATABASE_URL` | `wind_app@localhost/wind` | runtime role (subject to RLS) |
+| `WP_DATABASE_ADMIN_URL` | `wind_owner@localhost/wind` | migrations and reference-data loads |
+| `WP_JWT_SECRET` | dev value | **change in any shared environment** |
+| `WP_DEV_LOGIN_ENABLED` | `true` | turn off once the ERP SSO is wired in |
+| `WP_LLM_PROVIDER` | `none` | `none`, `openai` (needs `WP_OPENAI_API_KEY`) or `ollama` |
+| `WP_LLM_MAX_LEADS_PER_LIST` | `100` | AI scores only the top N leads (cost cap) |
+| `WP_CRAWLER_ENABLED` | `true` | read company websites during searches |
+| `WP_CRAWLER_MAX_SITES_PER_LIST` | `150` | website reads per list (cost/time cap) |
+| `WP_ERP_MOCK_CUSTOMERS` | unset | JSON file of existing ERP customers to exclude |
+
+## API overview (`/api/v1`)
+
+| Method & path | Purpose |
+|---|---|
+| `POST /auth/dev-login` | dev stand-in for ERP SSO; provisions the tenant |
+| `GET /reference/sectors`, `/governorates`, `/categories`, `/stats` | vocabularies and source coverage |
+| `GET/POST /icps`, `GET/PUT/DELETE /icps/{id}` | manage ICPs (delete archives) |
+| `POST /icps/preview` | candidate counts per source for criteria |
+| `POST /lead-lists` | start a search for an ICP (async, returns 202) |
+| `GET /lead-lists/{id}` | status, job progress, stats, counts by review status |
+| `POST /lead-lists/{id}/cancel` | cancel a queued or running search |
+| `GET /lead-lists/{id}/leads` | ranked leads with company, contacts, provenance, score breakdown |
+| `PATCH /leads/{id}` | validate / reject / note |
+| `POST /lead-lists/{id}/leads/bulk-status` | e.g. validate everything ≥ 70 |
+| `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |
+
+## Data licences
+
+Overture Maps places: CDLA-Permissive-2.0 (some contributing sources ODbL).
+OpenStreetMap: © OpenStreetMap contributors, ODbL. Show attribution in the product, and
+check ODbL share-alike before redistributing a derived database. `data/` is not
+committed; regenerate it with the CLI.

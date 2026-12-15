@@ -1,0 +1,75 @@
+import { HttpClient, HttpInterceptorFn, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { catchError, throwError } from 'rxjs';
+import { AuthService } from './auth.service';
+import { Governorate, Icp, IcpIn, Lead, LeadList, LeadPage, LeadStatus, Sector } from './models';
+
+const BASE = '/api/v1';
+
+export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const token = auth.session()?.token;
+  const r = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
+  return next(r).pipe(
+    catchError((err) => {
+      if (err.status === 401) { auth.logout(); router.navigate(['/login']); }
+      return throwError(() => err);
+    }),
+  );
+};
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private http = inject(HttpClient);
+
+  devLogin(body: { erp_tenant_id: string; tenant_name: string; email: string; roles: string[] }) {
+    return this.http.post<{ access_token: string; tenant_id: string }>(`${BASE}/auth/dev-login`, body);
+  }
+
+  sectors() { return this.http.get<Sector[]>(`${BASE}/reference/sectors`); }
+  governorates() { return this.http.get<Governorate[]>(`${BASE}/reference/governorates`); }
+  sourceStats() { return this.http.get<any[]>(`${BASE}/reference/stats`); }
+
+  icps() { return this.http.get<Icp[]>(`${BASE}/icps`); }
+  icp(id: string) { return this.http.get<Icp>(`${BASE}/icps/${id}`); }
+  createIcp(b: IcpIn) { return this.http.post<Icp>(`${BASE}/icps`, b); }
+  updateIcp(id: string, b: IcpIn) { return this.http.put<Icp>(`${BASE}/icps/${id}`, b); }
+  archiveIcp(id: string) { return this.http.delete<void>(`${BASE}/icps/${id}`); }
+  preview(b: IcpIn) {
+    return this.http.post<{ candidates_by_source: Record<string, number>; total_candidates: number }>(
+      `${BASE}/icps/preview`, b);
+  }
+
+  lists(icpId?: string) {
+    let params = new HttpParams();
+    if (icpId) params = params.set('icp_id', icpId);
+    return this.http.get<LeadList[]>(`${BASE}/lead-lists`, { params });
+  }
+  list(id: string) { return this.http.get<LeadList>(`${BASE}/lead-lists/${id}`); }
+  createList(icp_id: string, max_leads: number, name?: string) {
+    return this.http.post<LeadList>(`${BASE}/lead-lists`, { icp_id, max_leads, name });
+  }
+  cancelList(id: string) { return this.http.post<LeadList>(`${BASE}/lead-lists/${id}/cancel`, {}); }
+
+  leads(listId: string, f: { status?: string; min_score?: number | null; q?: string; limit: number; offset: number }) {
+    let params = new HttpParams().set('limit', f.limit).set('offset', f.offset);
+    if (f.status) params = params.set('status', f.status);
+    if (f.min_score != null) params = params.set('min_score', f.min_score);
+    if (f.q) params = params.set('q', f.q);
+    return this.http.get<LeadPage>(`${BASE}/lead-lists/${listId}/leads`, { params });
+  }
+  setLeadStatus(id: string, status: LeadStatus) {
+    return this.http.patch<Lead>(`${BASE}/leads/${id}`, { status });
+  }
+  bulkStatus(listId: string, status: LeadStatus, min_score: number) {
+    return this.http.post<{ updated: number }>(`${BASE}/lead-lists/${listId}/leads/bulk-status`,
+      { status, min_score, only_status: 'to_validate' });
+  }
+  exportCsv(listId: string, status?: string) {
+    let params = new HttpParams();
+    if (status) params = params.set('status', status);
+    return this.http.get(`${BASE}/lead-lists/${listId}/export.csv`, { params, responseType: 'blob' });
+  }
+}

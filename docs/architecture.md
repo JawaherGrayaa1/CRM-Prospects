@@ -1,0 +1,145 @@
+# Architecture and design decisions
+
+This module is the first slice of the WIND ERP automated prospecting product (spec
+"Cahier des charges v1.3"): **find prospects for an ICP, enrich them, score and rank
+them, and save them as a reviewable lead list.** Email drafting and sending come next.
+
+## Shape of the system
+
+```
+                 ┌──────────────┐   REST /api/v1    ┌───────────────────────────────┐
+ Angular UI ───► │  nginx (web) │ ────────────────► │ API (FastAPI, stateless, N×)  │
+                 └──────────────┘                   │  auth · ICPs · lists · review │
+                                                    └──────────────┬────────────────┘
+                                                                   │ same transaction:
+                                                                   │ lead_list + job row
+                                                                   ▼
+ Overture (S3) ─► extract ─► load ─►  ┌──────────────────────────────────────────────┐
+ OSM shapefiles ───────────► load ─►  │ PostgreSQL 16                                │
+                                      │  places (global reference, read-only)        │
+                                      │  tenant tables under row-level security      │
+                                      │  jobs (queue) · usage_events · domain_events │
+                                      └──────────────┬───────────────────────────────┘
+                                                     │ claim_job() FOR UPDATE SKIP LOCKED
+                                                     ▼
+                                      ┌──────────────────────────────────────────────┐
+                                      │ Worker (N×): search → merge → enrich →       │
+                                      │ score (rules + LLM) → rank → publish         │
+                                      └───────┬──────────────────────┬───────────────┘
+                                              ▼                      ▼
+                                   company websites        LLM (OpenAI / Ollama)
+                                   (robots.txt obeyed)     behind a provider interface
+```
+
+One codebase, one image, two process types (API and worker), deployed as a **modular
+monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jobs`,
+`erp`) have clear boundaries and can be split into services later without rewriting.
+
+## Code map (`backend/app`)
+
+| Module | Responsibility |
+|---|---|
+| `core/` | settings (12-factor, `WP_*` env), DB engines and tenant-scoped sessions, JWT auth, structured logs |
+| `modules/places/` | Overture extract from S3, Overture/OSM loaders, governorate lookup, sector catalogue, normalisation (phones E.164, emails, domains, names) |
+| `modules/sourcing/` | `SourceConnector` contract, connectors over the `places` table, cross-source merge/dedupe |
+| `modules/enrichment/` | polite website reader (contact pages → emails, phones, summary) |
+| `modules/scoring/` | explainable rules score, LLM provider layer, AI fit score |
+| `modules/leads/pipeline.py` | the lead-list job: search → resolve → enrich → score → publish |
+| `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
+| `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
+| `api/` | REST routes and schemas |
+| `worker.py`, `cli.py` | worker process; operational commands |
+
+## Decisions
+
+**D1. Tenant isolation in the database, not in application code.** Every tenant table
+has `tenant_id` and a *forced* row-level security policy comparing it with a
+transaction-local setting (`app.tenant_id`). The API and worker connect as `wind_app`,
+which is not the table owner and cannot bypass RLS. A forgotten `WHERE` therefore
+returns nothing instead of leaking another partner's data. Tests attack this through
+the API and directly in SQL (`tests/test_tenant_isolation.py`). The spec calls isolation
+non-negotiable (ch. 8), and retrofitting it later would touch every query.
+
+**D2. Reference data is global; prospects are per tenant.** Overture and OSM places
+are loaded once into `places` (no tenant, read-only for the app). When a search runs,
+matching records are copied into the tenant's own `companies` and `contact_points`, so
+each partner can enrich, correct and review its prospects without affecting others,
+and enrichment is reused across that partner's lists.
+
+**D3. Provenance on every value.** Each contact point stores every source that
+reported it (`overture`, `osm`, or the exact website URL) with a timestamp, and a
+confidence that grows with source reliability and cross-source agreement. This answers
+"where did you get my details?" (Tunisian law 2004-63, GDPR) and drives scoring
+(EF-26, EF-SRC-08/12/19).
+
+**D4. A Postgres job queue for now; Temporal when sequences arrive.** The lead list
+and its job are written in one transaction (no orphan lists or jobs). Workers claim
+with `FOR UPDATE SKIP LOCKED`, locks expire if a worker dies, and failures retry with
+exponential backoff before the list is marked failed. This needs no extra
+infrastructure. Multi-day email sequences ("wait 3 days, follow up if no reply",
+kill switch) are what a durable workflow engine is for, so Temporal is planned for the
+email stage, not this one.
+
+**D5. Explainable rules first, AI second.** The rules score (fit, location,
+contactability, data quality, with per-ICP weights) is deterministic and unit-tested,
+and its reasons are stored on each lead. When an LLM is configured, the top N leads
+also get an AI fit score with a 2–3 sentence reason, combined 60/40 with the rules.
+Without a key, everything still works on rules alone. The LLM sits behind
+`LLMProvider` (OpenAI and Ollama adapters); output is schema-constrained and clamped,
+and company/website text is passed as untrusted data.
+
+**D6. Enrich only where it pays.** Companies are pre-scored, and only the best ones
+with a website but no email are read (capped per list, cached 30 days per company).
+The reader obeys robots.txt, reads only public contact/legal/about pages, limits pages,
+bytes and rate, and refuses private/loopback addresses (SSRF guard).
+
+**D7. Entity resolution across sources.** Records are merged when they share a website
+domain, a phone number, or a very similar name within 150 m, using union-find over a
+spatial grid. Different websites block a merge, so two clinics of one group that share
+a switchboard stay separate.
+
+**D8. Usage ledger and outbox from day one.** Every billable action writes an
+append-only `usage_events` row (the app role cannot update or delete it), the basis for
+credits (§3.4). State changes write `domain_events` in the same transaction, ready for a
+relay to the ERP's event bus (`lead.qualified`, `usage.reported`).
+
+**D9. The ERP is an interface.** The module never reads the ERP database. `ErpClient`
+(mocked for now, with an optional JSON fixture of existing customers to exclude) is
+where the real REST client goes. Dev login stands in for the ERP's OIDC SSO and issues
+tokens with the same claims (`sub`, `tid`, `roles`).
+
+## Data sources
+
+| Source | What it gives | Licence | How it gets in |
+|---|---|---|---|
+| Overture Maps places (release 2026-11-18.0) | name, category, location, websites, phones, emails, socials, confidence | CDLA-Permissive-2.0 (some sources ODbL) | `cli extract-overture` reads the public S3 bucket with bbox pushdown, then `cli load-places` |
+| OpenStreetMap (Geofabrik shapefile, 2026-12-09) | name, category, location; admin boundaries | ODbL (attribution, share-alike on a public derived DB) | `cli load-places --osm-dir` |
+| Company websites | emails, phones, short text for AI | site terms; robots.txt obeyed | worker, at search time |
+
+Loaded on 2026-12-15: 69,374 Overture places (56,070 with phone, 35,860 with email,
+20,380 with website) and 15,059 named OSM places, each assigned a governorate by
+point-in-polygon on OSM admin boundaries.
+
+## Scaling and production notes
+
+- API and workers are stateless; scale them horizontally. Workers can run many
+  replicas safely (SKIP LOCKED).
+- Postgres is the only stateful piece: use a managed instance with backups (spec: RPO
+  24 h, RTO 4 h), and PgBouncer in transaction mode if connections grow (the tenant
+  setting is transaction-local, so this is safe).
+- Searches are index-backed (`sectors` GIN, governorate, trigram on names). The
+  candidate cap per search is configurable.
+- Kubernetes: one Deployment each for `api` and `worker`, a Job for migrations, a
+  CronJob for the monthly Overture refresh (`extract-overture` + `load-places`), and
+  secrets from the cluster's secret store (JWT secret / OIDC config, DB passwords, LLM
+  key). `/healthz` and `/readyz` are the probes; workers stop claiming on SIGTERM.
+
+## Next steps
+
+1. Email drafting: per-lead message generation with guardrails and human validation
+   (EF-40–44), on top of validated leads.
+2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the ERP mock for its REST API.
+3. Email verification provider (valid / risky / invalid) before any sending.
+4. Credits enforcement on the usage ledger, per-plan feature flags.
+5. Outbox relay to the ERP event bus.
+6. More connectors: CSV import, B2B providers, licensed Tunisian directories.

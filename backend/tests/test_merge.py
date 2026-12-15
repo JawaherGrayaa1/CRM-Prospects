@@ -60,3 +60,19 @@ def test_confidence_grows_with_corroboration():
     personal = contact_confidence("email", "personal", [{"source": "overture"}])
     assert two > one > personal
     assert two <= 95
+
+
+def test_different_websites_block_phone_and_name_merges():
+    out = merge_records(
+        [
+            rec("overture", "1", "clinique medina", domain="medina.tn", phones=["+21674000000"]),
+            rec(
+                "overture",
+                "2",
+                "clinique medina sfax",
+                domain="essalama.tn",
+                phones=["+21674000000"],
+            ),
+        ]
+    )
+    assert len(out) == 2

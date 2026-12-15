@@ -1,0 +1,96 @@
+# Local / single-host stack. Every service is stateless except Postgres, and all config is
+# environment variables, so the same images move to Kubernetes unchanged (see docs/architecture.md, "Deployment").
+name: wind-prospecting
+
+x-backend-env: &backend-env
+  WP_ENV: ${WP_ENV:-dev}
+  WP_DATABASE_URL: postgresql+asyncpg://wind_app:${WIND_APP_PASSWORD:-wind_app}@db:5432/wind
+  WP_DATABASE_ADMIN_URL: postgresql+asyncpg://wind_owner:${WIND_OWNER_PASSWORD:-wind_owner}@db:5432/wind
+  WP_JWT_SECRET: ${WP_JWT_SECRET:-dev-only-change-me-dev-only-change-me}
+  WP_DEV_LOGIN_ENABLED: ${WP_DEV_LOGIN_ENABLED:-true}
+  WP_LLM_PROVIDER: ${WP_LLM_PROVIDER:-none}
+  WP_OPENAI_API_KEY: ${WP_OPENAI_API_KEY:-}
+  WP_OPENAI_MODEL: ${WP_OPENAI_MODEL:-gpt-4.1-mini}
+  WP_OLLAMA_BASE_URL: ${WP_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  WP_OLLAMA_MODEL: ${WP_OLLAMA_MODEL:-llama3.1}
+  WP_CRAWLER_ENABLED: ${WP_CRAWLER_ENABLED:-true}
+  WP_CORS_ORIGINS: '["http://localhost:8080","http://localhost:4200"]'
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      WIND_OWNER_PASSWORD: ${WIND_OWNER_PASSWORD:-wind_owner}
+      WIND_APP_PASSWORD: ${WIND_APP_PASSWORD:-wind_app}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wind"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: &backend-build
+      context: ./backend
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: *backend-build
+    environment: *backend-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 10s
+      retries: 10
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  worker:
+    build: *backend-build
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    deploy:
+      replicas: ${WORKER_REPLICAS:-2}
+    stop_grace_period: 2m
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        NGINX_IMAGE: ${NGINX_IMAGE:-nginx:1.27-alpine}
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["8080:80"]
+
+  # One-off: docker compose --profile tools run --rm places-loader
+  places-loader:
+    build: *backend-build
+    profiles: ["tools"]
+    environment: *backend-env
+    volumes: ["./data:/app/data"]
+    command: >
+      sh -c "python -m app.cli extract-overture --out data/overture_tn_places.parquet &&
+             python -m app.cli load-places
+               --admin-areas data/osm/gis_osm_adminareas_a_free_1
+               --overture data/overture_tn_places.parquet
+               --osm-dir data/osm"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:

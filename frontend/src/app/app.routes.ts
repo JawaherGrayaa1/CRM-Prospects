@@ -1,0 +1,23 @@
+import { inject } from '@angular/core';
+import { CanActivateFn, Router, Routes } from '@angular/router';
+import { AuthService } from './core/auth.service';
+
+const authGuard: CanActivateFn = () =>
+  inject(AuthService).loggedIn() ? true : inject(Router).parseUrl('/login');
+
+export const routes: Routes = [
+  { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.LoginPage) },
+  {
+    path: '',
+    canActivate: [authGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'icps' },
+      { path: 'icps', loadComponent: () => import('./pages/icp-list').then((m) => m.IcpListPage) },
+      { path: 'icps/new', loadComponent: () => import('./pages/icp-form').then((m) => m.IcpFormPage) },
+      { path: 'icps/:id', loadComponent: () => import('./pages/icp-form').then((m) => m.IcpFormPage) },
+      { path: 'lists', loadComponent: () => import('./pages/lists').then((m) => m.ListsPage) },
+      { path: 'lists/:id', loadComponent: () => import('./pages/list-detail').then((m) => m.ListDetailPage) },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

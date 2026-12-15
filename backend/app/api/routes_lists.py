@@ -269,6 +269,13 @@ async def bulk_status(list_id: UUID, body: BulkStatus, db: TenantDB, p: Writer) 
     return {"updated": res.rowcount}
 
 
+_PREF = {"nominative": 0, "mobile": 0, "generic": 1, "fixed": 1, "personal": 2}
+
+
+def _best_first(cps: list[ContactPoint]) -> list[ContactPoint]:
+    return sorted(cps, key=lambda c: (_PREF.get(c.label or "", 3), -c.confidence))
+
+
 def _safe(v) -> str:
     """Neutralise spreadsheet formula injection in exported cells."""
     s = "" if v is None else str(v)
@@ -313,8 +320,8 @@ async def export_csv(
     )
     for lead, c in rows:
         cps = contacts[c.id]
-        emails = [x for x in cps if x.kind == "email" and x.verification != "invalid"]
-        phones = [x for x in cps if x.kind == "phone"]
+        emails = _best_first([x for x in cps if x.kind == "email" and x.verification != "invalid"])
+        phones = _best_first([x for x in cps if x.kind == "phone"])
         site = next((x.value for x in cps if x.kind == "website"), c.domain)
         w.writerow(
             [

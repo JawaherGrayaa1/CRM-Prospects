@@ -4,7 +4,7 @@ Why not Celery/Redis for the MVP: jobs are created in the same transaction as th
 lead list (no lost or orphan jobs), claiming uses FOR UPDATE SKIP LOCKED (safe with
 many workers), expired locks are recovered, retries use exponential backoff, and there
 is one less stateful system to operate. Multi-day email sequences will move to a
-workflow engine (Temporal) in the next stage; see docs/adr/0003.
+workflow engine (Temporal) in the next stage; see docs/architecture.md (decision D4).
 """
 
 from __future__ import annotations

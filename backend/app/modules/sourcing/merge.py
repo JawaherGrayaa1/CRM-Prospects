@@ -94,6 +94,12 @@ def _same_place(a: CandidateRecord, b: CandidateRecord) -> bool:
 _SOURCE_PRIORITY = {"overture": 0, "osm": 1}
 
 
+def _compatible(a: CandidateRecord, b: CandidateRecord) -> bool:
+    """Two records with different company websites are different companies, even if they
+    share a switchboard number or a similar name (e.g. clinics of one group)."""
+    return not (a.domain and b.domain and a.domain != b.domain)
+
+
 def merge_records(records: list[CandidateRecord]) -> list[MergedCompany]:
     n = len(records)
     uf = _UF(n)
@@ -109,7 +115,8 @@ def merge_records(records: list[CandidateRecord]) -> list[MergedCompany]:
                 by_domain[r.domain] = i
         for ph in r.phones:
             if ph in by_phone:
-                uf.union(i, by_phone[ph])
+                if _compatible(r, records[by_phone[ph]]):
+                    uf.union(i, by_phone[ph])
             else:
                 by_phone[ph] = i
         if r.lat is not None:
@@ -117,7 +124,7 @@ def merge_records(records: list[CandidateRecord]) -> list[MergedCompany]:
             for dx in (-1, 0, 1):
                 for dy in (-1, 0, 1):
                     for j in grid.get((cx + dx, cy + dy), ()):
-                        if _same_place(r, records[j]):
+                        if _compatible(r, records[j]) and _same_place(r, records[j]):
                             uf.union(i, j)
             grid[(cx, cy)].append(i)
 
