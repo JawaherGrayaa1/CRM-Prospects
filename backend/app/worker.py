@@ -1,0 +1,124 @@
+"""Background worker: `python -m app.worker`.
+
+Run as many replicas as needed; jobs are claimed with SKIP LOCKED so each runs once.
+SIGTERM stops claiming new jobs and lets the current one finish (Kubernetes-friendly:
+set terminationGracePeriodSeconds above the typical job duration).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import signal
+import socket
+import traceback
+from collections.abc import Awaitable, Callable
+from uuid import UUID
+
+import structlog
+
+from app.core.config import get_settings
+from app.core.db import dispose_engines, system_session, tenant_session
+from app.core.logging import configure_logging, get_logger
+from app.modules.jobs import queue
+from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
+
+log = get_logger("worker")
+
+Handler = Callable[[UUID, dict, UUID], Awaitable[dict | None]]
+
+
+async def _build_list(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await build_lead_list(tenant_id, UUID(payload["list_id"]), job_id)
+
+
+async def _build_list_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await mark_list_failed(tenant_id, UUID(payload["list_id"]), error)
+
+
+HANDLERS: dict[str, Handler] = {"build_lead_list": _build_list}
+ON_FINAL_FAILURE = {"build_lead_list": _build_list_failed}
+
+
+class Worker:
+    def __init__(self, worker_id: str | None = None):
+        self.settings = get_settings()
+        self.worker_id = worker_id or f"{socket.gethostname()}:{os.getpid()}"
+        self._stop = asyncio.Event()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    async def run_once(self) -> bool:
+        """Claim and run one job. Returns False when the queue was empty."""
+        async with system_session() as s:
+            job = await queue.claim(s, self.worker_id, self.settings.job_lock_timeout_s)
+        if not job:
+            return False
+        tenant_id: UUID = job["tenant_id"]
+        structlog.contextvars.bind_contextvars(
+            job_id=str(job["id"]), tenant_id=str(tenant_id), kind=job["kind"]
+        )
+        try:
+            handler = HANDLERS[job["kind"]]
+            await asyncio.wait_for(
+                handler(tenant_id, job["payload"], job["id"]),
+                timeout=self.settings.worker_job_timeout_s,
+            )
+            async with tenant_session(tenant_id) as s:
+                await queue.mark_succeeded(s, job["id"])
+            log.info("job.succeeded")
+        except ListCancelled:
+            async with tenant_session(tenant_id) as s:
+                await queue.mark_succeeded(s, job["id"])
+            log.info("job.cancelled")
+        except Exception as e:
+            err = f"{type(e).__name__}: {e}"
+            log.error(
+                "job.failed",
+                error=err,
+                attempts=job["attempts"],
+                trace=traceback.format_exc(limit=5),
+            )
+            async with tenant_session(tenant_id) as s:
+                retry = await queue.mark_failed(s, job, err)
+            if not retry and job["kind"] in ON_FINAL_FAILURE:
+                await ON_FINAL_FAILURE[job["kind"]](tenant_id, job["payload"], err)
+        finally:
+            structlog.contextvars.clear_contextvars()
+        return True
+
+    async def run(self) -> None:
+        log.info("worker.started", worker_id=self.worker_id)
+        while not self._stop.is_set():
+            try:
+                worked = await self.run_once()
+            except Exception as e:  # DB blip: back off, don't die
+                log.error("worker.loop_error", error=repr(e))
+                worked = False
+                await asyncio.sleep(5)
+            if not worked:
+                try:
+                    await asyncio.wait_for(
+                        self._stop.wait(), timeout=self.settings.worker_poll_interval_s
+                    )
+                except TimeoutError:
+                    pass
+        log.info("worker.stopped")
+
+
+async def main() -> None:
+    s = get_settings()
+    configure_logging(s.log_level, json=s.env == "prod")
+    w = Worker()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, w.stop)
+    try:
+        await w.run()
+    finally:
+        await dispose_engines()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

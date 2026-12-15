@@ -1,0 +1,202 @@
+"""ORM mappings. The schema itself is owned by Alembic migrations (RLS, functions and
+grants are SQL), so these classes only describe columns the application reads/writes.
+Server defaults (ids, tenant_id = current_tenant(), timestamps) are filled by Postgres."""
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, Integer, SmallInteger, String, Text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql import func, text
+
+from app.core.db import Base
+
+_uuid_pk = dict(primary_key=True, server_default=text("gen_random_uuid()"))
+_tenant = dict(server_default=text("current_tenant()"))
+TextArray = ARRAY(Text)
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    erp_tenant_id: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    plan: Mapped[str] = mapped_column(Text, server_default="trial")
+    status: Mapped[str] = mapped_column(Text, server_default="active")
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+
+
+class Place(Base):
+    __tablename__ = "places"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    source: Mapped[str] = mapped_column(Text)
+    source_id: Mapped[str] = mapped_column(Text)
+    source_release: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    name_norm: Mapped[str] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(Text)
+    category_path: Mapped[list[str]] = mapped_column(TextArray)
+    sectors: Mapped[list[str]] = mapped_column(TextArray)
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+    governorate_code: Mapped[str | None] = mapped_column(Text)
+    delegation: Mapped[str | None] = mapped_column(Text)
+    locality: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    postcode: Mapped[str | None] = mapped_column(Text)
+    websites: Mapped[list[str]] = mapped_column(TextArray)
+    domain: Mapped[str | None] = mapped_column(Text)
+    phones: Mapped[list[str]] = mapped_column(TextArray)
+    emails: Mapped[list[str]] = mapped_column(TextArray)
+    socials: Mapped[list[str]] = mapped_column(TextArray)
+    source_confidence: Mapped[float | None] = mapped_column(Float)
+    operating_status: Mapped[str | None] = mapped_column(Text)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Icp(Base):
+    __tablename__ = "icps"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    name: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, default="")
+    sectors: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    categories: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    governorates: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    localities: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    keywords: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    exclude_keywords: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    sources: Mapped[list[str]] = mapped_column(TextArray, default=lambda: ["overture", "osm"])
+    require_contact: Mapped[bool] = mapped_column(Boolean, default=False)
+    min_score: Mapped[int] = mapped_column(SmallInteger, default=0)
+    weights: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Company(Base):
+    __tablename__ = "companies"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    dedupe_key: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    name_norm: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(Text)
+    sectors: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    governorate_code: Mapped[str | None] = mapped_column(Text)
+    locality: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    source_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    website_summary: Mapped[str | None] = mapped_column(Text)
+    enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ContactPoint(Base):
+    __tablename__ = "contact_points"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    company_id: Mapped[UUID] = mapped_column(PGUUID)
+    kind: Mapped[str] = mapped_column(Text)
+    value: Mapped[str] = mapped_column(Text)
+    label: Mapped[str | None] = mapped_column(Text)
+    provenance: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    confidence: Mapped[int] = mapped_column(SmallInteger, default=0)
+    verification: Mapped[str] = mapped_column(Text, default="unverified")
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LeadList(Base):
+    __tablename__ = "lead_lists"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    icp_id: Mapped[UUID] = mapped_column(PGUUID)
+    name: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    icp_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    max_leads: Mapped[int] = mapped_column(Integer, default=200)
+    stats: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Lead(Base):
+    __tablename__ = "leads"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    list_id: Mapped[UUID] = mapped_column(PGUUID)
+    company_id: Mapped[UUID] = mapped_column(PGUUID)
+    rank: Mapped[int] = mapped_column(Integer)
+    score: Mapped[int] = mapped_column(SmallInteger)
+    rule_score: Mapped[int] = mapped_column(SmallInteger)
+    ai_score: Mapped[int | None] = mapped_column(SmallInteger)
+    breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    ai_reason: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="to_validate")
+    reviewed_by: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    kind: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    idempotency_key: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    priority: Mapped[int] = mapped_column(SmallInteger, default=100)
+    attempts: Mapped[int] = mapped_column(SmallInteger, default=0)
+    max_attempts: Mapped[int] = mapped_column(SmallInteger, default=3)
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    progress: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class UsageEvent(Base):
+    __tablename__ = "usage_events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    action: Mapped[str] = mapped_column(String)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    credits: Mapped[int] = mapped_column(Integer, default=0)
+    ref: Mapped[str | None] = mapped_column(Text)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class DomainEvent(Base):
+    __tablename__ = "domain_events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    type: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    actor: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    entity: Mapped[str] = mapped_column(Text)
+    entity_id: Mapped[str | None] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
