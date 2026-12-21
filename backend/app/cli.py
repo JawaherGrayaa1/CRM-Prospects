@@ -42,13 +42,33 @@ def load_places(
     from app.modules.places.geo import AdminLookup
     from app.modules.places.loader import iter_osm, iter_overture, load_rows
 
+    if not admin_areas.with_suffix(".shp").exists():
+        raise typer.BadParameter(
+            f"{admin_areas}.shp not found. Unzip the Geofabrik Tunisia shapefiles "
+            "(tunisia-latest-free.shp.zip) into data/osm/ first.",
+            param_hint="--admin-areas",
+        )
+    if osm_dir and not any(
+        (osm_dir / f"{layer}.shp").exists()
+        for layer in ("gis_osm_pois_free_1", "gis_osm_pois_a_free_1")
+    ):
+        raise typer.BadParameter(
+            f"No gis_osm_pois_free_1.shp or gis_osm_pois_a_free_1.shp in {osm_dir}.",
+            param_hint="--osm-dir",
+        )
     admin = AdminLookup.from_shapefile(admin_areas)
+    loaded = 0
     if overture:
         s = load_rows("overture", iter_overture(overture), admin)
         typer.echo(s)
+        loaded += s.loaded
     if osm_dir:
         s = load_rows("osm", iter_osm(osm_dir, osm_release), admin)
         typer.echo(s)
+        loaded += s.loaded
+    if loaded == 0:
+        typer.echo("No places loaded: searches will return 0 prospects.", err=True)
+        raise typer.Exit(1)
 
 
 @cli.command("provision-tenant")

@@ -70,6 +70,7 @@ async def test_full_flow(client):
         deps=Deps(llm=FakeLLM(), reader_factory=FakeReader),
     )
     assert stats["candidates"] == 5
+    assert "sources_not_loaded" not in stats
     assert stats["merged_companies"] == 4  # Marhaba (overture) + Marhaba (osm) merged
     assert stats["ai_scored"] == 4
     assert FakeReader.calls == ["https://kantaoui.example.tn"]  # only site lacking an email
@@ -152,3 +153,23 @@ async def test_cancel_before_run(client, monkeypatch):
     r = await client.post(f"/api/v1/lead-lists/{ll['id']}/cancel", headers=auth["headers"])
     assert r.json()["status"] == "cancelled" and r.json()["job"]["status"] == "cancelled"
     assert await Worker("w").run_once() is False  # nothing left to claim
+
+
+async def test_reports_sources_with_no_reference_data(client, monkeypatch):
+    """An empty places table must read as "not loaded", not as "nothing matches"."""
+    from app.modules.sourcing import registry
+    from app.modules.sourcing.places_connector import PlacesTableConnector
+
+    monkeypatch.setattr(get_settings(), "crawler_enabled", False)
+    monkeypatch.setitem(registry._CONNECTORS, "empty", PlacesTableConnector("empty", 0.5))
+    auth = await login(client, "e2e-not-loaded")
+    ll = await _make_list(client, auth, sources=["overture", "empty"])
+    stats = await build_lead_list(
+        uuid.UUID(auth["tenant_id"]),
+        uuid.UUID(ll["id"]),
+        deps=Deps(llm=FakeLLM(), reader_factory=FakeReader),
+    )
+    assert stats["candidates_by_source"] == {"overture": 3, "empty": 0}
+    assert stats["sources_not_loaded"] == ["empty"]
+    got = (await client.get(f"/api/v1/lead-lists/{ll['id']}", headers=auth["headers"])).json()
+    assert got["stats"]["sources_not_loaded"] == ["empty"]
