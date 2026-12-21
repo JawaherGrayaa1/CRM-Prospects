@@ -1,0 +1,6 @@
+# Keep shell scripts and container files with LF endings, so they run inside Linux
+# containers even when the repo is cloned on Windows (core.autocrlf=true).
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
