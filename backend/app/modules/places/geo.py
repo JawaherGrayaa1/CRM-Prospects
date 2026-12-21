@@ -101,6 +101,12 @@ class AdminLookup:
                         govs.append(area)
                 else:
                     dels.append(area)
+        if not govs:
+            raise ValueError(
+                f"No Tunisian governorate (admin_level4) found in {path}.shp. Every place "
+                "would be skipped as outside Tunisia. Check that this is the Geofabrik "
+                "'gis_osm_adminareas_a_free_1' layer of the Tunisia extract."
+            )
         return cls(govs, dels)
 
     @staticmethod

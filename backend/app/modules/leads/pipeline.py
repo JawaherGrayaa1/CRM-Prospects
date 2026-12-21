@@ -24,14 +24,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, exists, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.db import tenant_session
 from app.core.logging import get_logger
-from app.models import Company, ContactPoint, DomainEvent, Lead, LeadList, UsageEvent
+from app.models import Company, ContactPoint, DomainEvent, Lead, LeadList, Place, UsageEvent
 from app.modules.enrichment.website_reader import SiteResult, WebsiteReader
 from app.modules.erp.client import ErpClient, ExistingCustomers, get_erp_client
 from app.modules.jobs import queue
@@ -154,16 +154,26 @@ def _usage(action: str, quantity: int, ref: str, **meta) -> UsageEvent:
 # ----------------------------------------------------------------------------- stages
 async def _search(
     s: AsyncSession, icp: dict, settings: Settings
-) -> tuple[list[CandidateRecord], dict]:
+) -> tuple[list[CandidateRecord], dict, list[str]]:
+    """Returns candidates, the count per source, and the sources with no reference data
+    loaded at all, so an empty result can say "run the places loader" instead of
+    looking like "no company matches"."""
     q = query_from_icp(icp)
     records: list[CandidateRecord] = []
     per_source: dict[str, int] = {}
+    not_loaded: list[str] = []
     for key in icp.get("sources") or ["overture", "osm"]:
         conn = get_connector(key)
         found = await conn.search(s, q, settings.max_candidates_per_search)
         per_source[key] = len(found)
         records.extend(found)
-    return records, per_source
+        if not found and not await _source_has_places(s, key):
+            not_loaded.append(key)
+    return records, per_source, not_loaded
+
+
+async def _source_has_places(s: AsyncSession, source: str) -> bool:
+    return bool((await s.execute(select(exists().where(Place.source == source)))).scalar_one())
 
 
 async def _upsert_companies(s: AsyncSession, merged: list[MergedCompany]) -> dict[int, UUID]:
@@ -456,7 +466,10 @@ async def build_lead_list(
 
     existing = await deps.erp.existing_customers(tenant_id)
     async with tenant_session(tenant_id) as s:
-        records, per_source = await _search(s, icp, st)
+        records, per_source, not_loaded = await _search(s, icp, st)
+        if not_loaded:
+            stats["sources_not_loaded"] = not_loaded
+            log.warning("search.sources_not_loaded", list_id=str(list_id), sources=not_loaded)
         merged = merge_records(records)
         stats |= {
             "candidates_by_source": per_source,

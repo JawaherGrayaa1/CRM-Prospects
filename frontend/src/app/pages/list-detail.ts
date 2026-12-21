@@ -50,6 +50,14 @@ const STAGES: Record<string, string> = {
           <div><b>{{ l.stats['ai_scored'] ?? 0 }}</b><span>scorés par l'IA</span></div>
           <div><b>{{ l.stats['leads'] }}</b><span>prospects classés</span></div>
         </div>
+        @if (l.stats['sources_not_loaded']?.length) {
+          <div class="card error">
+            Aucune donnée de référence chargée pour : {{ l.stats['sources_not_loaded'].join(', ') }}.
+            La recherche n'a donc rien pu trouver. Lancez une fois l'import des lieux
+            (<code>docker compose --profile tools run --rm places-loader</code>, voir le README),
+            puis relancez la recherche.
+          </div>
+        }
         @if (l.stats['ai_status'] === 'not_configured') {
           <p class="muted">Score IA non configuré : le classement utilise les règles seules.</p>
         }
