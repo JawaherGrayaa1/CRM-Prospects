@@ -13,6 +13,7 @@ os.environ["WP_DATABASE_ADMIN_URL"] = os.environ.get(
     "postgresql+asyncpg://wind_owner:wind_owner@localhost:5432/wind_test",
 )
 os.environ["WP_LLM_PROVIDER"] = "none"
+os.environ.setdefault("WP_CRAWLER_JS_RENDER", "false")
 
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402

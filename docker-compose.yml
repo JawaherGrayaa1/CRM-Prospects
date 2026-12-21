@@ -14,6 +14,7 @@ x-backend-env: &backend-env
   WP_OLLAMA_BASE_URL: ${WP_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
   WP_OLLAMA_MODEL: ${WP_OLLAMA_MODEL:-llama3.1}
   WP_CRAWLER_ENABLED: ${WP_CRAWLER_ENABLED:-true}
+  WP_CRAWLER_JS_RENDER: ${WP_CRAWLER_JS_RENDER:-true}
   WP_CORS_ORIGINS: '["http://localhost:8080","http://localhost:4200"]'
 
 services:

@@ -538,6 +538,7 @@ async def build_lead_list(
         stats |= {
             "websites_read_ok": ok,
             "websites_blocked_by_robots": sum(r.blocked_by_robots for r in results.values()),
+            "websites_rendered_with_js": sum(bool(r.rendered_pages) for r in results.values()),
             "emails_found_on_websites": sum(len(r.emails) for r in results.values()),
             "phones_found_on_websites": sum(len(r.phones) for r in results.values()),
         }

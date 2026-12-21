@@ -23,6 +23,7 @@ dependencies = [
   "pyarrow>=18.0",
   "pyshp>=2.3",
   "shapely>=2.0",
+  "playwright>=1.49",
 ]
 
 [dependency-groups]
