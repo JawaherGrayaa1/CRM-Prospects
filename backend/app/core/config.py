@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     crawler_timeout_s: float = 10.0
     crawler_max_bytes: int = 1_500_000
     crawler_max_sites_per_list: int = 150
+    # JavaScript fallback: render a page in headless Chromium (Playwright) only when the
+    # plain HTML is almost empty. Off by default because it needs Chromium installed
+    # (the Docker image has it; locally run `playwright install --only-shell chromium`).
+    crawler_js_render: bool = False
+    crawler_js_min_text_chars: int = 200  # below this much visible text, a page "looks JS-built"
+    crawler_js_concurrency: int = 2  # browser pages open at once, per worker
+    crawler_js_timeout_s: float = 20.0  # whole render, navigation included
+    crawler_js_max_requests: int = 60  # sub-requests (scripts, API calls) per rendered page
+    crawler_js_chromium_path: str | None = None  # custom Chromium binary; default: Playwright's
 
     # Worker
     worker_poll_interval_s: float = 1.0

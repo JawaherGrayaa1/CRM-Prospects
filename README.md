@@ -51,6 +51,7 @@ sudo -u postgres psql -d wind_test -c "ALTER SCHEMA public OWNER TO wind_owner"
 
 cd backend
 uv sync
+uv run playwright install --only-shell chromium   # optional: JS-site fallback (WP_CRAWLER_JS_RENDER)
 uv run alembic upgrade head
 uv run python -m app.cli extract-overture --out ../data/overture_tn_places.parquet
 uv run python -m app.cli load-places \
@@ -68,8 +69,9 @@ cd ../frontend && npm install && npx ng serve         # terminal 3 → http://lo
 cd backend && uv run pytest -q     # needs the wind_test database above
 ```
 
-29 tests: normalisation and scoring rules, cross-source merging, the website reader
-(robots.txt, extraction, SSRF guard), tenant isolation through the API and in raw SQL,
+38 tests: normalisation and scoring rules, cross-source merging, the website reader
+(robots.txt, extraction, SSRF guard, and the headless-Chromium fallback for JavaScript
+sites, which is skipped if Chromium is not installed), tenant isolation through the API and in raw SQL,
 the job queue (SKIP LOCKED, retries, final failure), and the full flow ICP → list →
 review → CSV export.
 
@@ -88,6 +90,9 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_LLM_MAX_LEADS_PER_LIST` | `100` | AI scores only the top N leads (cost cap) |
 | `WP_CRAWLER_ENABLED` | `true` | read company websites during searches |
 | `WP_CRAWLER_MAX_SITES_PER_LIST` | `150` | website reads per list (cost/time cap) |
+| `WP_CRAWLER_JS_RENDER` | `false` (`true` in Docker Compose) | render JavaScript-built sites in headless Chromium when their HTML is almost empty |
+| `WP_CRAWLER_JS_MIN_TEXT_CHARS` | `200` | below this much visible text, with scripts present, a page counts as JavaScript-built |
+| `WP_CRAWLER_JS_CONCURRENCY` / `WP_CRAWLER_JS_TIMEOUT_S` | `2` / `20` | browser pages at once per worker; time limit per render |
 | `WP_ERP_MOCK_CUSTOMERS` | unset | JSON file of existing ERP customers to exclude |
 
 ## API overview (`/api/v1`)

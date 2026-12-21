@@ -93,6 +93,24 @@ with a website but no email are read (capped per list, cached 30 days per compan
 The reader obeys robots.txt, reads only public contact/legal/about pages, limits pages,
 bytes and rate, and refuses private/loopback addresses (SSRF guard).
 
+**D6b. Headless browser only as a fallback.** Plain HTTP (httpx + selectolax) reads
+most sites in milliseconds. When a page comes back as a near-empty shell that a script
+fills in (little visible text plus a script, an SPA mount point like `#root`, or a
+`<noscript>` asking for JavaScript), and `WP_CRAWLER_JS_RENDER` is on, that one page is
+rendered in headless Chromium through the Playwright Python library, and the rendered
+HTML goes to the same extraction code. The same rules hold: robots.txt is checked before
+rendering, and the pause between pages of a site still applies. Chromium's own
+networking is switched off (no DNS, dead proxy), so every request the page makes,
+redirect hops included, is performed from Python and passes the SSRF check first. Only
+the page, its scripts and its xhr/fetch data calls are allowed (GET only); images, CSS,
+fonts, iframes, websockets, service workers, downloads and JS navigation elsewhere are
+refused, with caps on sub-requests, bytes and time. A missing Chromium just disables the
+fallback. Playwright is used as a library inside the worker, not through an MCP server:
+MCP is for an AI assistant driving tools interactively, whereas this is a fixed step of a
+batch job that needs no model in the loop. Crawl4AI (Playwright plus LLM-ready Markdown
+and AI extraction) is the candidate for later, when AI scoring or email drafting needs a
+richer picture of what a company does.
+
 **D7. Entity resolution across sources.** Records are merged when they share a website
 domain, a phone number, or a very similar name within 150 m, using union-find over a
 spatial grid. Different websites block a merge, so two clinics of one group that share

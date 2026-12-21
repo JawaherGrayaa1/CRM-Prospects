@@ -11,6 +11,15 @@ RUN uv sync --no-dev --no-install-project --frozen
 FROM base AS runtime
 RUN useradd --create-home --uid 10001 app
 COPY --from=deps /app/.venv /app/.venv
+# Headless Chromium for the JavaScript-site fallback of the website reader
+# (WP_CRAWLER_JS_RENDER). Build with --build-arg INSTALL_CHROMIUM=false for a smaller
+# image (about 300 MB less); the reader then stays on plain HTTP.
+ARG INSTALL_CHROMIUM=true
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN if [ "$INSTALL_CHROMIUM" = "true" ]; then \
+      /app/.venv/bin/python -m playwright install --with-deps --only-shell chromium \
+      && rm -rf /var/lib/apt/lists/* && chmod -R a+rX /ms-playwright; \
+    fi
 COPY . .
 ENV PATH="/app/.venv/bin:$PATH" WP_ENV=prod
 USER app

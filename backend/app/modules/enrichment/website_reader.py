@@ -8,6 +8,9 @@ Rules it enforces:
   between requests to the same site.
 - SSRF-safe: hosts resolving to private, loopback or link-local addresses are refused,
   and redirects are re-checked.
+- JavaScript-built sites: when a page's HTML is a near-empty shell, and the fallback is
+  enabled (WP_CRAWLER_JS_RENDER), the page is rendered in headless Chromium under the
+  same rules (see js_renderer.py) and the rendered HTML is read instead.
 Everything extracted keeps the URL it came from (provenance, EF-SRC-19).
 """
 
@@ -26,6 +29,7 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.modules.enrichment.js_renderer import JsRenderer, looks_js_built
 from app.modules.places.text import normalize_email, normalize_phone
 
 log = get_logger(__name__)
@@ -72,6 +76,7 @@ class SiteResult:
     summary: str | None = None
     error: str | None = None
     blocked_by_robots: bool = False
+    rendered_pages: list[str] = field(default_factory=list)  # read via the JS fallback
 
 
 class UnsafeURL(Exception):
@@ -102,6 +107,7 @@ class WebsiteReader:
         *,
         check_host: bool = True,
         delay_s: float = 1.0,
+        renderer: JsRenderer | None = None,
     ):
         s = get_settings()
         self._s = s
@@ -113,10 +119,30 @@ class WebsiteReader:
         )
         self._check_host = check_host
         self._delay = delay_s
+        self._own_renderer = renderer is None and s.crawler_js_render
+        if self._own_renderer:
+            renderer = JsRenderer(s, check_host=_check_public_host if check_host else None)
+        self._renderer = renderer
 
     async def aclose(self) -> None:
         if self._own_client:
             await self._client.aclose()
+        if self._own_renderer and self._renderer is not None:
+            await self._renderer.aclose()
+
+    async def _maybe_render(self, page: Page, result: SiteResult) -> Page:
+        """Swap in the browser-rendered HTML when the plain HTML is a JS shell."""
+        r = self._renderer
+        if r is None or r.unavailable:
+            return page
+        if not looks_js_built(page.text, self._s.crawler_js_min_text_chars):
+            return page
+        await asyncio.sleep(self._delay)  # the render fetches the page again
+        rendered = await r.render(page.url)
+        if rendered is None:
+            return page
+        result.rendered_pages.append(page.url)
+        return Page(url=rendered[0], text=rendered[1])
 
     async def _get(self, url: str, max_redirects: int = 4) -> Page | None:
         for _ in range(max_redirects + 1):
@@ -164,6 +190,8 @@ class WebsiteReader:
             if home is None:
                 result.error = "homepage not readable"
                 return result
+            if robots.can_fetch(ua, home.url):
+                home = await self._maybe_render(home, result)
             final_home = home.url
             queue = [final_home]
             seen: set[str] = set()
@@ -176,7 +204,12 @@ class WebsiteReader:
                 if page_url in seen or not robots.can_fetch(ua, page_url):
                     continue
                 seen.add(page_url)
-                resp = home if page_url == final_home else await self._fetch_page(page_url)
+                if page_url == final_home:
+                    resp = home
+                else:
+                    resp = await self._fetch_page(page_url)
+                    if resp is not None:
+                        resp = await self._maybe_render(resp, result)
                 if resp is None:
                     continue
                 result.pages.append(page_url)

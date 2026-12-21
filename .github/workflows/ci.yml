@@ -29,6 +29,8 @@ jobs:
           psql -h localhost -U postgres -c "CREATE DATABASE wind_test OWNER wind_owner"
           psql -h localhost -U postgres -d wind_test -c "ALTER SCHEMA public OWNER TO wind_owner"
       - run: uv sync --frozen
+      - name: Install headless Chromium (website reader JS fallback tests)
+        run: uv run playwright install --with-deps --only-shell chromium
       - run: uv run ruff check app tests
       - run: uv run ruff format --check app tests
       - run: uv run pytest -q
