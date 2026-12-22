@@ -47,7 +47,7 @@ ul { margin: 0; padding-inline-start: 18px; }
   background: #fff; border-bottom: 1px solid var(--line-soft); }
 .tenant { color: #94a3b8; font-weight: 500; font-size: 13px; }
 .spacer { flex: 1; }
-main { padding: 44px 40px 64px; max-width: 1760px; }
+main { padding: 44px 40px 64px; }
 
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 36px; font-size: 14px; font-weight: 500; color: #94a3b8;
   a { color: inherit; } app-icon { width: 13px; height: 13px; } .current { color: var(--crumb); } }
@@ -132,6 +132,7 @@ input[type=checkbox]:checked { border-color: var(--ink-bar); background: var(--i
 .table td { padding: 12px 14px; text-align: center; background: var(--row); border-bottom: 1px solid var(--line-soft); }
 .table .start { text-align: start; }
 .table .prospect { min-width: 180px; }
+.table .profile { min-width: 240px; }
 .leads th, .leads > tbody > tr:not(.detail) > td { padding-inline: 9px; }
 .leads .email { max-width: 200px; overflow-wrap: anywhere; }
 .table td.nowrap { white-space: nowrap; }

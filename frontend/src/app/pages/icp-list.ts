@@ -38,7 +38,7 @@ import { PageHead } from '../shared/page-head';
     </div>
     <div class="card"><div class="table-wrap">
       <table class="table">
-        <thead><tr><th class="start">Profil</th><th>Secteurs</th><th>Gouvernorats</th><th>Mots-clés</th><th>Modifié le</th><th>Actions</th></tr></thead>
+        <thead><tr><th class="start profile">Profil</th><th>Secteurs</th><th>Gouvernorats</th><th>Mots-clés</th><th>Modifié le</th><th>Actions</th></tr></thead>
         <tbody>
           @for (i of icps(); track i.id) {
             <tr>
