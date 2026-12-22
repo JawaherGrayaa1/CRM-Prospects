@@ -7,6 +7,10 @@ _CONNECTORS: dict[str, SourceConnector] = {
     "osm": PlacesTableConnector("osm", reliability=0.55),
 }
 
+# Searched on the Internet at run time (modules/websearch), so not a table connector:
+# it needs no transaction and its volume cannot be counted in advance.
+WEB_SOURCE = "web"
+
 # Values read on the company's own website.
 WEBSITE_RELIABILITY = 0.75
 
@@ -19,7 +23,7 @@ def get_connector(key: str) -> SourceConnector:
 
 
 def available_sources() -> list[str]:
-    return list(_CONNECTORS)
+    return [*_CONNECTORS, WEB_SOURCE]
 
 
 def register(connector: SourceConnector) -> None:

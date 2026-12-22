@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import re
 import socket
 from dataclasses import dataclass, field
@@ -56,6 +57,7 @@ _CONTACT_HINTS = (
 _EMAIL_IN_TEXT = re.compile(
     r"[A-Za-z0-9._%+\-]+(?:@|\s?\[at\]\s?|\s?\(at\)\s?)[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}"
 )
+_MAX_TEXT_PER_PAGE = 8000
 _PHONE_IN_TEXT = re.compile(r"(?:\+|00)?\d[\d\s.\-/()]{6,18}\d")
 
 
@@ -74,6 +76,10 @@ class SiteResult:
     emails: list[Found] = field(default_factory=list)
     phones: list[Found] = field(default_factory=list)
     summary: str | None = None
+    title: str | None = None
+    site_name: str | None = None  # the name the site declares for itself
+    addresses: list[str] = field(default_factory=list)  # from schema.org data
+    text: str = ""  # visible text of the pages read, capped
     error: str | None = None
     blocked_by_robots: bool = False
     rendered_pages: list[str] = field(default_factory=list)  # read via the JS fallback
@@ -196,6 +202,7 @@ class WebsiteReader:
             queue = [final_home]
             seen: set[str] = set()
             tree = HTMLParser(home.text)
+            _identity(tree, result)
             result.summary = _summary(tree)
             for link in _contact_links(tree, final_home):
                 if link not in queue:
@@ -250,6 +257,45 @@ def _summary(tree: HTMLParser) -> str | None:
     return s[:2000] or None
 
 
+def _json_ld(tree: HTMLParser) -> list[dict]:
+    """schema.org objects embedded in the page, one level of nesting flattened."""
+    out: list[dict] = []
+    for n in tree.css('script[type="application/ld+json"]')[:10]:
+        try:
+            data = json.loads(n.text() or "")
+        except (ValueError, RecursionError):
+            continue
+        for item in data if isinstance(data, list) else [data]:
+            if not isinstance(item, dict):
+                continue
+            graph = item.get("@graph")
+            out.extend(x for x in (graph if isinstance(graph, list) else [item]) if type(x) is dict)
+    return out
+
+
+def _identity(tree: HTMLParser, result: SiteResult) -> None:
+    """What the homepage declares about itself: title, name, postal address."""
+    t = tree.css_first("title")
+    result.title = re.sub(r"\s+", " ", t.text()).strip()[:300] if t else None
+    for item in _json_ld(tree):
+        kinds = item.get("@type")
+        kinds = kinds if isinstance(kinds, list) else [kinds]
+        address = item.get("address")
+        name = item.get("name")
+        # Businesses have an address or call themselves an organisation; pages do not.
+        if isinstance(name, str) and (address or "Organization" in kinds):
+            result.site_name = result.site_name or name.strip()[:200] or None
+        for a in address if isinstance(address, list) else [address]:
+            if isinstance(a, dict):
+                keys = ("streetAddress", "postalCode", "addressLocality", "addressRegion")
+                a = ", ".join(str(a[k]) for k in keys if isinstance(a.get(k), str | int))
+            if isinstance(a, str) and a.strip() and len(result.addresses) < 5:
+                result.addresses.append(a.strip()[:300])
+    if not result.site_name:
+        m = tree.css_first('meta[property="og:site_name"]')
+        result.site_name = ((m.attributes.get("content") if m else "") or "").strip()[:200] or None
+
+
 def _contact_links(tree: HTMLParser, base: str) -> list[str]:
     host = urlsplit(base).hostname
     out = []
@@ -294,3 +340,9 @@ def _extract(tree: HTMLParser, raw: str, url: str, result: SiteResult) -> None:
         if n and n[0] not in phones:
             phones.add(n[0])
             result.phones.append(Found(n[0], url, n[1]))
+    # Last, because it alters the tree: the text a visitor sees, without scripts.
+    for n in tree.css("script, style, noscript, template"):
+        n.decompose()
+    if tree.body:
+        visible = re.sub(r"\s+", " ", tree.body.text(separator=" ")).strip()
+        result.text += visible[:_MAX_TEXT_PER_PAGE] + " "

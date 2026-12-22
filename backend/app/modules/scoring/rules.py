@@ -42,6 +42,7 @@ class CompanyFeatures:
     has_social: bool
     sources: frozenset[str]
     best_source_confidence: float | None
+    website_text: str = ""  # what its website says it does, normalised
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,12 @@ def _fit(icp: IcpCriteria, c: CompanyFeatures, reasons: list[str]) -> float:
     if kws:
         s = max(s, 0.8) if s < 1.0 else 1.0
         reasons.append(f"keyword in name: {', '.join(kws)}")
+    elif s == 0:
+        words = f" {c.website_text} "
+        on_site = [k for k in map(normalize_text, icp.keywords) if k and f" {k} " in words]
+        if on_site:
+            s = 0.6
+            reasons.append(f"keyword on website: {', '.join(on_site)}")
     return s
 
 

@@ -8,7 +8,7 @@ from app.api.schemas import IcpIn, IcpOut, IcpPreview
 from app.core.security import CurrentPrincipal, Writer
 from app.models import AuditLog, Icp
 from app.modules.leads.pipeline import query_from_icp
-from app.modules.sourcing.registry import get_connector
+from app.modules.sourcing.registry import WEB_SOURCE, get_connector
 
 router = APIRouter(prefix="/icps", tags=["icps"])
 
@@ -64,7 +64,10 @@ async def archive_icp(icp_id: UUID, db: TenantDB, p: Writer):
 
 @router.post("/preview", response_model=IcpPreview)
 async def preview(body: IcpIn, db: TenantDB, _: CurrentPrincipal):
-    """How many raw candidates each source has for these criteria (before dedupe)."""
+    """How many raw candidates each source has for these criteria (before dedupe).
+    The live web search is left out: its volume is only known once it has run."""
     q = query_from_icp(body.model_dump())
-    counts = {src: await get_connector(src).count(db, q) for src in body.sources}
+    counts = {
+        src: await get_connector(src).count(db, q) for src in body.sources if src != WEB_SOURCE
+    }
     return IcpPreview(candidates_by_source=counts, total_candidates=sum(counts.values()))

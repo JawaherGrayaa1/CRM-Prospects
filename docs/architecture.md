@@ -44,6 +44,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/places/` | Overture extract from S3, Overture/OSM loaders, governorate lookup, sector catalogue, normalisation (phones E.164, emails, domains, names) |
 | `modules/sourcing/` | `SourceConnector` contract, connectors over the `places` table, cross-source merge/dedupe |
 | `modules/enrichment/` | polite website reader (contact pages → emails, phones, summary) |
+| `modules/websearch/` | live web search: queries from the ICP, search engine adapters, which sites are real targets |
 | `modules/scoring/` | explainable rules score, LLM provider layer, AI fit score |
 | `modules/leads/pipeline.py` | the lead-list job: search → resolve → enrich → score → publish |
 | `modules/drafting/` | sender profile, email writer (LLM or template), guardrails, the draft job |
@@ -146,12 +147,27 @@ superseded job writes nothing. Editing an approved draft sends it back to review
 sending, the sending stage must check again that the lead is still validated and that the
 guardrails pass.
 
+**D11. Live web search beside the database search.** When an ICP includes the `web`
+source, the job runs both searches at once. The web one builds a few queries (sector or
+keyword × place, rotated so a cap still covers every sector), asks a search engine behind
+`WebSearchProvider` (self-hosted SearXNG or the Brave API), and reads each new company site
+with the same polite reader as D6. The engine only tells us where to look: names, places,
+emails and phones come from the site itself. `assess.py` then keeps a site only if its own
+pages show it is in Tunisia, about a targeted sector or keyword, and not in another
+governorate; directories are refused by domain and by their number of phones. A site whose
+governorate cannot be recognised is kept with a zero location score. Web records have no
+coordinates, so they merge by domain, phone, or exact name when only one company of that
+name exists in the governorate. A site found and then read counts as one source, not two.
+Sites read in the last 30 days are not read again. An engine that is down or refuses us
+never fails the list: `stats.web_search` says what happened and the page shows it.
+
 ## Data sources
 
 | Source | What it gives | Licence | How it gets in |
 |---|---|---|---|
 | Overture Maps places (release 2026-11-18.0) | name, category, location, websites, phones, emails, socials, confidence | CDLA-Permissive-2.0 (some sources ODbL) | `cli extract-overture` reads the public S3 bucket with bbox pushdown, then `cli load-places` |
 | OpenStreetMap (Geofabrik shapefile, 2026-12-09) | name, category, location; admin boundaries | ODbL (attribution, share-alike on a public derived DB) | `cli load-places --osm-dir` |
+| Web search (SearXNG or Brave) | addresses of company websites | engine terms; Brave needs a plan with storage rights to keep its results | worker, at search time |
 | Company websites | emails, phones, short text for AI | site terms; robots.txt obeyed | worker, at search time |
 
 Loaded on 2026-12-15: 69,374 Overture places (56,070 with phone, 35,860 with email,

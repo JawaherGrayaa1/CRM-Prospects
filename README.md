@@ -1,7 +1,7 @@
 # WIND ERP: automated prospecting module (MVP)
 
 Define an ideal customer profile (ICP), and the module searches Tunisian businesses
-(Overture Maps + OpenStreetMap), merges duplicates across sources, reads company
+(Overture Maps + OpenStreetMap) and, at the same time, the live web, merges duplicates across sources, reads company
 websites for missing emails and phones, scores and ranks each company against the ICP
 (explainable rules, plus AI when configured), and saves the result as a lead list your
 team validates or rejects and exports to CSV. It then drafts a first email for each
@@ -65,6 +65,25 @@ uv run python -m app.worker                           # terminal 2
 cd ../frontend && npm install && npx ng serve         # terminal 3 → http://localhost:4200
 ```
 
+## Live web search
+
+Tick **Recherche web en direct** in a profile (on by default for new ones) and each search
+also queries a web search engine for the profile's sectors, keywords and places, opens the
+company websites it finds, and reads their public pages for emails and phones. Results
+merge with the map data in the same ranked list, and each email keeps the page it was
+found on. Directories, social networks, foreign companies and sites that do not match the
+profile are left out; robots.txt is obeyed.
+
+- `searxng` (Docker default): a [SearXNG](https://docs.searxng.org) container started by
+  Compose. Free, no key. It queries public search engines, which can refuse it for a while
+  after many searches; the list then says so and still contains the map results.
+- `brave`: the [Brave Search API](https://brave.com/search/api/), more dependable. Set
+  `WP_WEB_SEARCH_PROVIDER=brave` and `WP_BRAVE_API_KEY`. Checked on 2026-12-22: $5 per
+  1,000 queries with $5 of free credit a month; a list uses at most 12 queries. Brave's
+  standard plan does not include the right to store its results; the module keeps only
+  company website addresses from them, so check the terms before selling the product.
+- `none`: off.
+
 ## Email drafting
 
 1. Fill in **Profil d'expéditeur** once (manager or admin): company, offer, tone, language,
@@ -108,6 +127,8 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_CRAWLER_JS_RENDER` | `false` (`true` in Docker Compose) | render JavaScript-built sites in headless Chromium when their HTML is almost empty |
 | `WP_CRAWLER_JS_MIN_TEXT_CHARS` | `200` | below this much visible text, with scripts present, a page counts as JavaScript-built |
 | `WP_CRAWLER_JS_CONCURRENCY` / `WP_CRAWLER_JS_TIMEOUT_S` | `2` / `20` | browser pages at once per worker; time limit per render |
+| `WP_WEB_SEARCH_PROVIDER` | `none` (`searxng` in Docker Compose) | live web search engine: `none`, `searxng` or `brave` (needs `WP_BRAVE_API_KEY`) |
+| `WP_WEB_SEARCH_MAX_QUERIES` / `WP_WEB_SEARCH_MAX_SITES_PER_LIST` | `12` / `60` | queries sent and websites opened per list |
 | `WP_ERP_MOCK_CUSTOMERS` | unset | JSON file of existing ERP customers to exclude |
 
 ## API overview (`/api/v1`)

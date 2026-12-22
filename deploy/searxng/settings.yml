@@ -1,0 +1,20 @@
+# SearXNG for the live web search: reachable only inside the Compose network, JSON output on.
+# The secret comes from SEARXNG_SECRET. Reference: https://docs.searxng.org/admin/settings/
+use_default_settings:
+  engines:
+    keep_only: [duckduckgo, bing, qwant, brave]
+
+search:
+  formats: [html, json]  # the worker reads JSON; SearXNG refuses it by default
+
+server:
+  limiter: false  # not exposed publicly, so no bot protection
+  image_proxy: false
+
+engines:
+  - name: bing
+    disabled: false
+  - name: qwant
+    disabled: false
+  - name: brave
+    disabled: false
