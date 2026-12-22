@@ -167,7 +167,7 @@ tr.detail > td { background: #fff; text-align: start; padding: 24px 28px; }
 .sources { display: inline-grid; gap: 5px; text-align: start; }
 .source { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
   app-icon { width: 22px; height: 22px; padding: 3px; border-radius: 5px; background: #475569; color: #fff; }
-  &.overture app-icon { background: #1d4ed8; } &.osm app-icon { background: #15803d; } &.website app-icon { background: #000; } }
+  &.overture app-icon { background: #1d4ed8; } &.osm app-icon { background: #15803d; } &.website app-icon { background: #000; } &.web app-icon { background: #7c3aed; } }
 .spinner { width: 18px; height: 18px; flex: none; border: 2px solid #bfdbfe; border-top-color: #1d4ed8; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }

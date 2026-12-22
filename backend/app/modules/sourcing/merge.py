@@ -1,7 +1,8 @@
 """Cross-source entity resolution: turn per-source records into merged companies.
 
 Two records are the same company when they share a website domain, share a phone
-number, or have very similar names within ~150 m. Matching uses union-find over those
+number, or have very similar names within ~150 m. A record without coordinates (found on
+the web) can also match on its exact name within a governorate. Matching uses union-find over those
 edges, with a spatial grid so name comparisons stay local (O(n) neighbourhoods rather
 than O(n^2) over a whole governorate).
 """
@@ -91,7 +92,7 @@ def _same_place(a: CandidateRecord, b: CandidateRecord) -> bool:
 
 
 # Prefer richer, more reliable sources when choosing the display name / category.
-_SOURCE_PRIORITY = {"overture": 0, "osm": 1}
+_SOURCE_PRIORITY = {"overture": 0, "osm": 1, "web": 2}
 
 
 def _compatible(a: CandidateRecord, b: CandidateRecord) -> bool:
@@ -128,10 +129,27 @@ def merge_records(records: list[CandidateRecord]) -> list[MergedCompany]:
                             uf.union(i, j)
             grid[(cx, cy)].append(i)
 
+    _match_by_name(records, uf)
+
     groups: dict[int, list[CandidateRecord]] = defaultdict(list)
     for i, r in enumerate(records):
         groups[uf.find(i)].append(r)
     return [_build(g) for g in groups.values()]
+
+
+def _match_by_name(records: list[CandidateRecord], uf: _UF) -> None:
+    """Attach records without coordinates to the one company of that name in the same
+    governorate. Several such companies (branches of a chain) are ambiguous: no match."""
+    located: dict[tuple[str, str], list[int]] = defaultdict(list)
+    for i, r in enumerate(records):
+        if r.lat is not None and r.name_norm and r.governorate_code:
+            located[(r.name_norm, r.governorate_code)].append(i)
+    for i, r in enumerate(records):
+        if r.lat is None and r.name_norm and r.governorate_code:
+            same = located.get((r.name_norm, r.governorate_code), [])
+            if len({uf.find(j) for j in same}) == 1:
+                if all(_compatible(r, records[j]) for j in same):
+                    uf.union(i, same[0])
 
 
 def _build(group: list[CandidateRecord]) -> MergedCompany:

@@ -24,6 +24,7 @@ export interface SourceInfo { key: string; label: string; icon: IconName; }
 const SOURCES: Record<string, Omit<SourceInfo, 'key'>> = {
   overture: { label: 'Overture Maps', icon: 'pin' },
   osm: { label: 'OpenStreetMap', icon: 'map' },
+  web: { label: 'Recherche web', icon: 'prospecting' },
   website: { label: 'Site web', icon: 'globe' },
 };
 export const sourceInfo = (key: string): SourceInfo => ({ key, ...(SOURCES[key] ?? { label: key, icon: 'info' as const }) });
@@ -72,6 +73,7 @@ export class Labels {
     if ((m = r.match(/^sector match: (.+)$/))) return `Secteur ciblé : ${m[1].split(', ').map((s) => this.sector(s)).join(', ')}`;
     if ((m = r.match(/^category match: (.+)$/))) return `Catégorie ciblée : ${this.category(m[1])}`;
     if ((m = r.match(/^keyword in name: (.+)$/))) return `Mot-clé dans le nom : ${m[1]}`;
+    if ((m = r.match(/^keyword on website: (.+)$/))) return `Mot-clé sur le site web : ${m[1]}`;
     if ((m = r.match(/^in target governorate (.+)$/))) return `Gouvernorat ciblé : ${this.governorate(m[1])}`;
     if ((m = r.match(/^confirmed by (\d+) sources$/))) return `Confirmé par ${m[1]} sources`;
     if ((m = r.match(/^in (.+)$/))) return `Localité ciblée : ${m[1]}`;

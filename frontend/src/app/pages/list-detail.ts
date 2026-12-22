@@ -10,7 +10,7 @@ import { PageHead } from '../shared/page-head';
 import { Paginator } from '../shared/paginator';
 
 const STAGES: Record<string, string> = {
-  search: 'Recherche dans les sources', pre_score: 'Fusion et pré-score',
+  search: 'Recherche dans les sources', web_read: 'Lecture des sites trouvés sur le web', pre_score: 'Fusion et pré-score',
   enrich: 'Lecture des sites web', ai_score: 'Score IA',
 };
 
@@ -25,6 +25,7 @@ const STAGES: Record<string, string> = {
         <div class="note" role="status">
           <span class="spinner"></span>
           <span>{{ stageLabel(l.job?.progress?.['stage']) }}
+            @if (l.job?.progress?.['web_total']) { · {{ l.job?.progress?.['web_queries'] }}/{{ l.job?.progress?.['web_total'] }} requêtes web }
             @if (l.job?.progress?.['to_enrich']) { · {{ l.job?.progress?.['enriched'] }}/{{ l.job?.progress?.['to_enrich'] }} sites }
             @if (l.job?.progress?.['ai_total']) { · IA {{ l.job?.progress?.['ai_total'] }} prospects }</span>
           <span class="spacer"></span>
@@ -50,6 +51,8 @@ const STAGES: Record<string, string> = {
             puis relancez la recherche.</span></div>
         }
 
+        @if (webNotice(l); as w) { <div class="note" [class.error]="w.error" role="status"><span>{{ w.text }}</span></div> }
+
         <form class="card filters" (ngSubmit)="reload(true)">
           <label class="field"><span>Entreprise</span><input name="q" [(ngModel)]="q" placeholder="Nom de l'entreprise" /></label>
           <label class="slider"><span>Score minimum <b>{{ minScore }}</b></span>
@@ -63,6 +66,9 @@ const STAGES: Record<string, string> = {
           <div><b>{{ l.stats['merged_companies'] ?? 0 | number }}</b><span>entreprises uniques</span></div>
           <div><b>{{ l.stats['websites_read_ok'] ?? 0 }}/{{ l.stats['websites_to_read'] ?? 0 }}</b><span>sites lus</span></div>
           <div><b>{{ l.stats['emails_found_on_websites'] ?? 0 }}</b><span>emails trouvés sur les sites</span></div>
+          @if (l.stats['web_search']; as w) {
+            <div><b>{{ w.companies ?? 0 }}/{{ w.sites ?? 0 }}</b><span>sites retenus par la recherche web ({{ w.emails ?? 0 }} emails)</span></div>
+          }
           <div><b>{{ l.stats['ai_scored'] ?? 0 }}</b><span>évalués par l'IA</span></div>
           <div><b>{{ l.stats['leads'] ?? 0 | number }}</b><span>prospects classés</span></div>
         </div>
@@ -185,6 +191,18 @@ export class ListDetailPage implements OnInit {
   total(l: LeadList) { return Object.values(l.counts).reduce((a, b) => a + b, 0); }
   comps(l: Lead) { return Object.entries(l.breakdown.components ?? {}).map(([k, value]) => ({ label: SCORE_PARTS[k] ?? k, value })); }
   sourceNames(keys: string[]) { return keys.map((k) => sourceInfo(k).label).join(', '); }
+  /** What to tell the user when the live web search was incomplete or found nothing. */
+  webNotice(l: LeadList): { text: string; error: boolean } | null {
+    const w = l.stats['web_search'];
+    switch (w?.status) {
+      case undefined: return null;
+      case 'not_configured': return { error: true, text: "La recherche web n'est pas configurée : la liste vient des autres sources. Réglez WP_WEB_SEARCH_PROVIDER (voir le README)." };
+      case 'no_criteria': return { error: false, text: 'Recherche web ignorée : ajoutez au profil un secteur, une catégorie ou un mot-clé.' };
+      case 'failed': return { error: true, text: `La recherche web n'a pas abouti (${w.error}). Le moteur a pu bloquer temporairement les requêtes : relancez plus tard. La liste vient des autres sources.` };
+      case 'partial': return { error: false, text: `La recherche web est incomplète : le moteur a refusé une partie des requêtes (${w.error}).` };
+      default: return w.companies ? null : { error: false, text: "La recherche web n'a trouvé aucun site d'entreprise correspondant au profil." };
+    }
+  }
   sources(c: Contact) { return [...new Set(c.provenance.map((p) => p['url'] ?? sourceInfo(p['source']).label))].join(', '); }
   best(cs: Contact[], kind: string) {
     // Prefer a named business email, then generic, then free-mailbox; then confidence.

@@ -59,6 +59,16 @@ class Settings(BaseSettings):
     crawler_js_max_requests: int = 60  # sub-requests (scripts, API calls) per rendered page
     crawler_js_chromium_path: str | None = None  # custom Chromium binary; default: Playwright's
 
+    # Live web search: finds company websites that the reference places do not know.
+    web_search_provider: Literal["none", "searxng", "brave"] = "none"
+    web_search_searxng_url: str = "http://localhost:8888"
+    # SearXNG relays to public engines, which block bursts: leave a pause between queries.
+    web_search_searxng_delay_s: float = 4.0
+    brave_api_key: SecretStr | None = None
+    web_search_timeout_s: float = 20.0
+    web_search_max_queries: int = 12  # per lead list (engine quota / cost cap)
+    web_search_max_sites_per_list: int = 60  # sites opened per lead list
+
     # Worker
     worker_poll_interval_s: float = 1.0
     worker_job_timeout_s: int = 1800

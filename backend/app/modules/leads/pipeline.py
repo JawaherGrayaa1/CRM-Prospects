@@ -3,7 +3,8 @@
 Stages (each in its own short transaction so progress is visible and no transaction is
 held open across network I/O):
 
-  1. search     every enabled connector returns candidate records for the ICP
+  1. search     every enabled connector returns candidate records for the ICP; at the
+                same time, the live web search finds and reads company websites
   2. resolve    records are merged across sources, ERP customers and exclusions removed,
                 companies and contact points upserted with provenance
   3. enrich     for the best candidates with a website, read public contact pages
@@ -43,14 +44,16 @@ from app.modules.scoring.ai import PROMPT_VERSION, ai_score, combine
 from app.modules.scoring.llm import LLMError, LLMNotConfigured, LLMProvider, get_provider
 from app.modules.sourcing.base import CandidateRecord, SearchQuery
 from app.modules.sourcing.merge import MergedCompany, merge_records
-from app.modules.sourcing.registry import WEBSITE_RELIABILITY, get_connector
+from app.modules.sourcing.registry import WEB_SOURCE, WEBSITE_RELIABILITY, get_connector
+from app.modules.websearch.providers import WebSearchProvider, get_web_search
+from app.modules.websearch.service import WebSearchOutcome, search_web
 
 log = get_logger(__name__)
 
 # Credit cost per billable action (spec §3.2). Local reference data costs nothing.
-CREDIT_COSTS = {"search": 0, "website_read": 1, "ai_score": 1, "ai_draft": 1}
+CREDIT_COSTS = {"search": 0, "website_read": 1, "ai_score": 1, "ai_draft": 1, "web_search": 1}
 ENRICH_TTL = timedelta(days=30)
-SOURCE_RELIABILITY = {"overture": 0.65, "osm": 0.55, "website": WEBSITE_RELIABILITY}
+SOURCE_RELIABILITY = {"overture": 0.65, "osm": 0.55, "website": WEBSITE_RELIABILITY, "web": 0.6}
 
 
 class ListCancelled(Exception):
@@ -63,12 +66,16 @@ class Deps:
     erp: ErpClient = field(default_factory=get_erp_client)
     llm: LLMProvider | None = None
     reader_factory: Any = None  # () -> WebsiteReader
+    web_search: WebSearchProvider | None = None
 
     def provider(self) -> LLMProvider:
         return self.llm or get_provider(self.settings)
 
     def reader(self) -> WebsiteReader:
         return self.reader_factory() if self.reader_factory else WebsiteReader()
+
+    def search_engine(self) -> WebSearchProvider | None:
+        return self.web_search or get_web_search(self.settings)
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -163,6 +170,8 @@ async def _search(
     per_source: dict[str, int] = {}
     not_loaded: list[str] = []
     for key in icp.get("sources") or ["overture", "osm"]:
+        if key == WEB_SOURCE:
+            continue  # searched live, see _search_live
         conn = get_connector(key)
         found = await conn.search(s, q, settings.max_candidates_per_search)
         per_source[key] = len(found)
@@ -170,6 +179,32 @@ async def _search(
         if not found and not await _source_has_places(s, key):
             not_loaded.append(key)
     return records, per_source, not_loaded
+
+
+async def _search_live(
+    deps: Deps, tenant_id: UUID, icp: dict, job_id: UUID | None
+) -> WebSearchOutcome | None:
+    """The live web search, or None when the ICP does not use it. It is an addition to
+    the database search, so an unexpected error is reported and never fails the list."""
+    if WEB_SOURCE not in (icp.get("sources") or ()):
+        return None
+
+    async def progress(**values) -> None:
+        await _progress(tenant_id, job_id, deps.settings.job_lock_timeout_s, **values)
+
+    try:
+        return await search_web(
+            tenant_id,
+            icp,
+            deps.search_engine(),
+            deps.reader,
+            deps.settings,
+            ENRICH_TTL,
+            progress,
+        )
+    except Exception as e:
+        log.warning("web_search.unexpected", error=repr(e))
+        return WebSearchOutcome(stats={"status": "failed", "error": type(e).__name__})
 
 
 async def _source_has_places(s: AsyncSession, source: str) -> bool:
@@ -244,10 +279,17 @@ async def _upsert_companies(s: AsyncSession, merged: list[MergedCompany]) -> dic
         await s.execute(
             text(
                 "UPDATE companies SET source_refs = (SELECT coalesce(jsonb_agg(DISTINCT e), "
-                "'[]'::jsonb) FROM jsonb_array_elements(source_refs || CAST(:refs AS jsonb)) e) "
+                "'[]'::jsonb) FROM jsonb_array_elements(source_refs || CAST(:refs AS jsonb)) e), "
+                "sectors = ARRAY(SELECT DISTINCT unnest(sectors || CAST(:sectors AS text[]))), "
+                "governorate_code = coalesce(governorate_code, :gov) "
                 "WHERE id = :id"
             ),
-            {"refs": json.dumps(refs), "id": ids[i]},
+            {
+                "refs": json.dumps(refs),
+                "sectors": m.sectors,
+                "gov": m.governorate_code,
+                "id": ids[i],
+            },
         )
     return ids
 
@@ -286,7 +328,12 @@ async def _upsert_contacts(s: AsyncSession, rows: list[dict]) -> None:
 def _source_contacts(company_id: UUID, m: MergedCompany, now: str) -> list[dict]:
     out = []
     for c in m.contacts:
-        prov = [{**ref, "collected_at": now} for ref in c.sources]
+        # Emails and phones of the web search are saved with the page they were read on
+        # (see website_contacts), which is better provenance than "found on the web".
+        refs = [r for r in c.sources if c.kind == "website" or r["source"] != WEB_SOURCE]
+        if not refs:
+            continue
+        prov = [{**ref, "collected_at": now} for ref in refs]
         hint = _phone_type(c.value) if c.kind == "phone" else None
         out.append(
             {
@@ -333,9 +380,15 @@ async def read_websites(
     finally:
         await reader.aclose()
 
+    return website_contacts(results, {cid: dom for cid, _, dom in targets}), results
+
+
+def website_contacts(
+    results: dict[UUID, SiteResult], domains: dict[UUID, str | None]
+) -> list[dict]:
+    """Contact rows for what was read on each company's site, with the page as provenance."""
     now = datetime.now(UTC).isoformat()
     rows: list[dict] = []
-    domains = {cid: dom for cid, _, dom in targets}
     for cid, res in results.items():
         for f in res.emails:
             dom = domains.get(cid)
@@ -358,7 +411,7 @@ async def read_websites(
                     "provenance": [{"source": "website", "url": f.url, "collected_at": now}],
                 }
             )
-    return rows, results
+    return rows
 
 
 async def save_website_results(
@@ -423,6 +476,8 @@ def _features(
     phones = [cp for cp in cps if cp.kind == "phone"]
     sources = {r.get("source") for r in (c.source_refs or [])}
     sources |= {p.get("source") for cp in cps for p in (cp.provenance or [])}
+    if "website" in sources:
+        sources.discard(WEB_SOURCE)  # the same site, found then read: one source, not two
     return rules.CompanyFeatures(
         name_norm=c.name_norm,
         category=c.category,
@@ -435,6 +490,7 @@ def _features(
         has_social=any(cp.kind == "social" for cp in cps),
         sources=frozenset(s for s in sources if s),
         best_source_confidence=source_conf,
+        website_text=normalize_text(c.website_summary),
     )
 
 
@@ -491,8 +547,20 @@ async def build_lead_list(
     await _progress(tenant_id, job_id, lock_s, stage="search")
 
     existing = await deps.erp.existing_customers(tenant_id)
+
+    async def search_database():
+        async with tenant_session(tenant_id) as s:
+            return await _search(s, icp, st)
+
+    # Side by side: the web search spends its time waiting for the network.
+    (records, per_source, not_loaded), web = await asyncio.gather(
+        search_database(), _search_live(deps, tenant_id, icp, job_id)
+    )
+    if web is not None:
+        records = records + web.records
+        per_source[WEB_SOURCE] = len(web.records)
+        stats["web_search"] = web.stats
     async with tenant_session(tenant_id) as s:
-        records, per_source, not_loaded = await _search(s, icp, st)
         if not_loaded:
             stats["sources_not_loaded"] = not_loaded
             log.warning("search.sources_not_loaded", list_id=str(list_id), sources=not_loaded)
@@ -518,6 +586,27 @@ async def build_lead_list(
         rows = [r for i, m in enumerate(merged) for r in _source_contacts(ids[i], m, now)]
         await _upsert_contacts(s, rows)
         s.add(usage_event("search", 1, f"lead_list:{list_id}", candidates=len(records)))
+        if web is not None:
+            stats["web_only_companies"] = sum(m.sources == {WEB_SOURCE} for m in merged)
+            if web.queries_sent:
+                s.add(
+                    usage_event(
+                        "web_search",
+                        web.queries_sent,
+                        f"lead_list:{list_id}",
+                        provider=web.stats.get("provider"),
+                    )
+                )
+            read = {
+                ids[i]: (web.sites[r.source_id], m.domain)
+                for i, m in enumerate(merged)
+                for r in m.records
+                if r.source == WEB_SOURCE and r.source_id in web.sites
+            }
+            if read:
+                results = {cid: site for cid, (site, _) in read.items()}
+                crow = website_contacts(results, {cid: dom for cid, (_, dom) in read.items()})
+                await save_website_results(s, crow, results, f"lead_list:{list_id}")
         await _check_not_cancelled(s, list_id)
     company_ids = list(dict.fromkeys(ids[i] for i in range(len(merged))))
     source_conf = {}

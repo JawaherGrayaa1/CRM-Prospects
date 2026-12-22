@@ -16,6 +16,11 @@ x-backend-env: &backend-env
   WP_DRAFT_LLM_TIMEOUT_S: ${WP_DRAFT_LLM_TIMEOUT_S:-180}
   WP_CRAWLER_ENABLED: ${WP_CRAWLER_ENABLED:-true}
   WP_CRAWLER_JS_RENDER: ${WP_CRAWLER_JS_RENDER:-true}
+  WP_WEB_SEARCH_PROVIDER: ${WP_WEB_SEARCH_PROVIDER:-searxng}
+  WP_WEB_SEARCH_SEARXNG_URL: ${WP_WEB_SEARCH_SEARXNG_URL:-http://searxng:8080}
+  WP_BRAVE_API_KEY: ${WP_BRAVE_API_KEY:-}
+  WP_WEB_SEARCH_MAX_QUERIES: ${WP_WEB_SEARCH_MAX_QUERIES:-12}
+  WP_WEB_SEARCH_MAX_SITES_PER_LIST: ${WP_WEB_SEARCH_MAX_SITES_PER_LIST:-60}
   WP_CORS_ORIGINS: '["http://localhost:8080","http://localhost:4200"]'
 
 services:
@@ -69,6 +74,15 @@ services:
       replicas: ${WORKER_REPLICAS:-2}
     stop_grace_period: 2m
     extra_hosts: ["host.docker.internal:host-gateway"]
+
+  # Search engine behind the live web search. No published port: only the workers use it.
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-internal-only-change-me}
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
 
   web:
     build:

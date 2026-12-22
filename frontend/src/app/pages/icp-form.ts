@@ -69,8 +69,9 @@ const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
             @for (s of allSources; track s.key) {
               <label class="check"><input type="checkbox" [checked]="icp.sources.includes(s.key)"
                 (change)="toggle(icp.sources, s.key)" />
-                <span class="source" [class]="s.key"><app-icon [name]="s.icon" />{{ s.label }}</span></label>
+                <span class="source" [class]="s.key"><app-icon [name]="s.icon" />{{ s.key === 'web' ? 'Recherche web en direct' : s.label }}</span></label>
             }
+            <small class="muted">La recherche web visite les sites des entreprises trouvées et y relève emails et téléphones. Elle peut rallonger la recherche de plusieurs minutes.</small>
           </div>
           <div><h4>Coordonnées</h4>
             <label class="check"><input type="checkbox" name="rc" [(ngModel)]="icp.require_contact" />
@@ -80,7 +81,8 @@ const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
       @if (preview(); as p) {
         <p class="note" role="status"><app-icon name="info" /><span><b>{{ p.total_candidates | number }}</b> candidats avant dédoublonnage
-          (@for (e of entries(p.candidates_by_source); track e[0]; let last = $last) {{{ sourceInfo(e[0]).label }} : {{ e[1] | number }}{{ last ? '' : ', ' }}})</span></p>
+          (@for (e of entries(p.candidates_by_source); track e[0]; let last = $last) {{{ sourceInfo(e[0]).label }} : {{ e[1] | number }}{{ last ? '' : ', ' }}}).
+          @if (icp.sources.includes('web')) { La recherche web en direct s'y ajoutera ; son volume n'est connu qu'une fois lancée. }</span></p>
       }
       @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
       <div class="actions">
@@ -100,12 +102,12 @@ export class IcpFormPage implements OnInit {
   governorates = signal<Governorate[]>([]);
   preview = signal<{ candidates_by_source: Record<string, number>; total_candidates: number } | null>(null);
   error = signal('');
-  allSources = ['overture', 'osm'].map(sourceInfo);
+  allSources = ['overture', 'osm', 'web'].map(sourceInfo);
   sourceInfo = sourceInfo;
   weightKeys = Object.entries(SCORE_PARTS).map(([key, label]) => ({ key, label }));
   weights: Record<string, number> = { fit: 35, location: 20, contactability: 30, data_quality: 15 };
   icp: IcpIn = { name: '', description: '', sectors: [], categories: [], governorates: [], localities: [],
-                 keywords: [], exclude_keywords: [], sources: ['overture', 'osm'], require_contact: false,
+                 keywords: [], exclude_keywords: [], sources: ['overture', 'osm', 'web'], require_contact: false,
                  min_score: 0, weights: {} };
   localities = ''; keywords = ''; excludes = ''; categories = '';
 
