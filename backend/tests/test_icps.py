@@ -11,6 +11,8 @@ async def test_delete_hides_icp_and_keeps_its_lists(client):
     kept_id = (await client.post("/api/v1/icps", json=ICP, headers=h)).json()["id"]
     r = await client.post("/api/v1/lead-lists", json={"icp_id": icp_id}, headers=h)
     list_id = r.json()["id"]
+    # The database is shared by all tests: leave no queued job for the job tests to claim.
+    await client.post(f"/api/v1/lead-lists/{list_id}/cancel", headers=h)
 
     assert (await client.delete(f"/api/v1/icps/{icp_id}", headers=h)).status_code == 204
 
