@@ -11,7 +11,7 @@ h1 { font-size: 22px; margin: 4px 0 8px; }
 h3 { margin: 0 0 6px; }
 h4 { margin: 0 0 6px; }
 main { max-width: 1280px; margin: 0 auto; padding: 20px; }
-.topbar { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: #0f1b3d; color: #fff; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 10px 20px; background: #0f1b3d; color: #fff; }
 .topbar .brand { font-weight: 700; } .topbar .brand span { opacity: .7; font-weight: 400; }
 .topbar nav { display: flex; gap: 16px; flex: 1; }
 .topbar nav a { color: #c9d4ff; } .topbar nav a.active { color: #fff; font-weight: 600; }
@@ -63,3 +63,21 @@ tr.detail td { background: #fbfcff; }
 .toolbar label { flex-direction: row; align-items: center; margin: 0; }
 .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #cdd9ff; border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin-inline-end: 8px; vertical-align: middle; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.status.draft { background: #fff4e0; color: var(--warn); }
+.status.pending { background: #eef3ff; color: var(--primary); }
+.status.approved { background: #e7f6ee; color: var(--ok); }
+.status.rejected { background: #eef1f6; color: var(--muted); }
+.warn { color: var(--warn); }
+.ok { color: var(--ok); }
+.drafts { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .drafts { grid-template-columns: 1fr; } .drafts .draft-list { max-height: 220px; } }
+.draft-list { padding: 0; overflow: auto; max-height: calc(100vh - 220px); }
+.draft-list button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: start; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 12px; }
+.draft-list button.open { background: #eef3ff; }
+.draft-list button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.draft-list .status { white-space: nowrap; align-self: center; }
+.draft-list > p { padding: 0 12px; }
+textarea.body { min-height: 260px; line-height: 1.5; resize: vertical; }
+.drafts fieldset { margin-top: 16px; }
+.footer-preview { border-inline-start: 3px solid var(--line); padding: 4px 12px; margin: 0 0 12px; white-space: pre-line; }
+.issues { margin: 8px 0 12px; padding-inline-start: 18px; }

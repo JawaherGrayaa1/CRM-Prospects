@@ -48,7 +48,7 @@ from app.modules.sourcing.registry import WEBSITE_RELIABILITY, get_connector
 log = get_logger(__name__)
 
 # Credit cost per billable action (spec §3.2). Local reference data costs nothing.
-CREDIT_COSTS = {"search": 0, "website_read": 1, "ai_score": 1}
+CREDIT_COSTS = {"search": 0, "website_read": 1, "ai_score": 1, "ai_draft": 1}
 ENRICH_TTL = timedelta(days=30)
 SOURCE_RELIABILITY = {"overture": 0.65, "osm": 0.55, "website": WEBSITE_RELIABILITY}
 
@@ -141,7 +141,7 @@ async def _progress(tenant_id: UUID, job_id: UUID | None, lock_s: int, **progres
         await queue.heartbeat(s, job_id, lock_s, progress)
 
 
-def _usage(action: str, quantity: int, ref: str, **meta) -> UsageEvent:
+def usage_event(action: str, quantity: int, ref: str, **meta) -> UsageEvent:
     return UsageEvent(
         action=action,
         quantity=quantity,
@@ -300,12 +300,11 @@ def _source_contacts(company_id: UUID, m: MergedCompany, now: str) -> list[dict]
     return out
 
 
-async def _enrich(
+async def read_websites(
     deps: Deps,
     targets: list[tuple[UUID, str, str | None]],
     tenant_id: UUID,
     job_id: UUID | None,
-    list_id: UUID,
 ) -> tuple[list[dict], dict[UUID, SiteResult]]:
     """Read websites concurrently (no DB transaction held). Returns contact rows + results."""
     s = deps.settings
@@ -360,6 +359,33 @@ async def _enrich(
                 }
             )
     return rows, results
+
+
+async def save_website_results(
+    s: AsyncSession, contact_rows: list[dict], results: dict[UUID, SiteResult], usage_ref: str
+) -> int:
+    """Stores what read_websites() found and records the usage. Returns the sites read OK."""
+    await _upsert_contacts(s, contact_rows)
+    for cid, res in results.items():
+        await s.execute(
+            update(Company)
+            .where(Company.id == cid)
+            .values(
+                enriched_at=func.now(),
+                website_summary=res.summary if res.ok else Company.website_summary,
+            )
+        )
+    ok = sum(1 for r in results.values() if r.ok)
+    s.add(usage_event("website_read", len(results), usage_ref, ok=ok))
+    return ok
+
+
+def refresh_confidence(cps: list[ContactPoint]) -> None:
+    """Recompute contact confidence from the merged provenance (EF-SRC-12)."""
+    for cp in cps:
+        conf = contact_confidence(cp.kind, cp.label, cp.provenance or [])
+        if conf != cp.confidence:
+            cp.confidence = conf
 
 
 @dataclass
@@ -491,7 +517,7 @@ async def build_lead_list(
         now = datetime.now(UTC).isoformat()
         rows = [r for i, m in enumerate(merged) for r in _source_contacts(ids[i], m, now)]
         await _upsert_contacts(s, rows)
-        s.add(_usage("search", 1, f"lead_list:{list_id}", candidates=len(records)))
+        s.add(usage_event("search", 1, f"lead_list:{list_id}", candidates=len(records)))
         await _check_not_cancelled(s, list_id)
     company_ids = list(dict.fromkeys(ids[i] for i in range(len(merged))))
     source_conf = {}
@@ -533,20 +559,9 @@ async def build_lead_list(
         await _progress(
             tenant_id, job_id, lock_s, stage="enrich", enriched=0, to_enrich=len(targets)
         )
-        crow, results = await _enrich(deps, targets, tenant_id, job_id, list_id)
+        crow, results = await read_websites(deps, targets, tenant_id, job_id)
         async with tenant_session(tenant_id) as s:
-            await _upsert_contacts(s, crow)
-            for cid, res in results.items():
-                await s.execute(
-                    update(Company)
-                    .where(Company.id == cid)
-                    .values(
-                        enriched_at=func.now(),
-                        website_summary=res.summary if res.ok else Company.website_summary,
-                    )
-                )
-            ok = sum(1 for r in results.values() if r.ok)
-            s.add(_usage("website_read", len(results), f"lead_list:{list_id}", ok=ok))
+            ok = await save_website_results(s, crow, results, f"lead_list:{list_id}")
             await _check_not_cancelled(s, list_id)
         stats |= {
             "websites_read_ok": ok,
@@ -559,12 +574,8 @@ async def build_lead_list(
     # 4. score --------------------------------------------------------------------
     async with tenant_session(tenant_id) as s:
         comps, contacts = await _load_features(s, company_ids)
-        # recompute contact confidence from merged provenance (EF-SRC-12)
         for cps in contacts.values():
-            for cp in cps:
-                conf = contact_confidence(cp.kind, cp.label, cp.provenance or [])
-                if conf != cp.confidence:
-                    cp.confidence = conf
+            refresh_confidence(cps)
     scored = []
     for cid in company_ids:
         f = _features(comps[cid], contacts[cid], source_conf.get(cid))
@@ -589,7 +600,7 @@ async def build_lead_list(
                     r = await ai_score(provider, icp_ai, sc.company)
                     sc.ai, sc.ai_reason, sc.ai_status = r.score, r.reason, "ok"
                     usage_rows.append(
-                        _usage(
+                        usage_event(
                             "ai_score",
                             1,
                             f"company:{sc.company_id}",

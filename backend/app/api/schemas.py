@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.drafting.profile import Language, SenderProfile
 from app.modules.places.geo import GOVERNORATES
 from app.modules.places.sectors import SECTORS
 from app.modules.scoring.rules import DEFAULT_WEIGHTS
@@ -185,6 +186,99 @@ class BulkStatus(BaseModel):
     lead_ids: list[UUID] | None = None
     min_score: int | None = Field(default=None, ge=0, le=100)
     only_status: LeadStatus | None = "to_validate"
+
+
+DraftStatus = Literal["pending", "draft", "approved", "rejected", "failed"]
+
+
+class SenderProfileOut(SenderProfile):
+    missing_fields: list[str]
+    ai_provider: str
+
+
+class DraftBatchIn(BaseModel):
+    lead_ids: list[UUID] | None = None  # default: every validated lead of the list
+    language: Language | None = None
+    instructions: str = Field(default="", max_length=500)
+
+
+class DraftBatchOut(BaseModel):
+    queued: int = 0
+    already_drafted: int = 0
+    drafted_in_other_list: int = 0
+    without_email: int = 0
+    over_limit: int = 0
+
+
+class DraftPatch(BaseModel):
+    version: int
+    subject: str | None = Field(default=None, max_length=300)
+    body: str | None = Field(default=None, max_length=8000)
+    to_email: str | None = Field(default=None, max_length=320)
+
+
+class DraftRegenerate(BaseModel):
+    instructions: str = Field(default="", max_length=500)
+    language: Language | None = None
+
+
+class DraftReview(BaseModel):
+    decision: Literal["approved", "rejected"]
+    version: int
+
+
+class EmailOption(BaseModel):
+    value: str
+    label: str | None
+
+
+class IssueOut(BaseModel):
+    code: str
+    severity: Literal["block", "warn"]
+    detail: str
+
+
+class FooterOut(BaseModel):
+    signature: str
+    company: str
+    postal_address: str
+    source_notice: str
+    unsubscribe_label: str
+
+
+class DraftOut(BaseModel):
+    id: UUID
+    list_id: UUID
+    lead_id: UUID
+    status: DraftStatus
+    version: int
+    language: Language
+    instructions: str
+    to_email: str | None
+    subject: str
+    body: str
+    origin: str | None
+    model: str | None
+    error: str | None
+    edited_by: str | None
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    generated_at: datetime | None
+    company_name: str
+    lead_rank: int
+    lead_score: int
+    lead_status: str
+    selection_reasons: list[str]
+    facts_used: list[str]
+    email_options: list[EmailOption]
+    issues: list[IssueOut]
+    footer: FooterOut
+
+
+class DraftPage(BaseModel):
+    items: list[DraftOut]
+    total: int
+    counts: dict[str, int]
 
 
 class DevLoginIn(BaseModel):

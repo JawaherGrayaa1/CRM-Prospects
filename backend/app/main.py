@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import routes_auth, routes_icps, routes_lists, routes_reference
+from app.api import routes_auth, routes_drafts, routes_icps, routes_lists, routes_reference
 from app.core.config import get_settings
 from app.core.db import dispose_engines, system_session
 from app.core.logging import configure_logging
@@ -34,7 +34,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for r in (routes_auth, routes_reference, routes_icps, routes_lists):
+    for r in (routes_auth, routes_reference, routes_icps, routes_lists, routes_drafts):
         app.include_router(r.router, prefix="/api/v1")
 
     @app.get("/healthz", tags=["ops"])

@@ -3,7 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
-import { Governorate, Icp, IcpIn, Lead, LeadList, LeadPage, LeadStatus, Sector } from './models';
+import {
+  Draft, DraftBatch, DraftPage, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
+  Sector, SenderProfile, SenderProfileOut,
+} from './models';
 
 const BASE = '/api/v1';
 
@@ -67,6 +70,26 @@ export class ApiService {
     return this.http.post<{ updated: number }>(`${BASE}/lead-lists/${listId}/leads/bulk-status`,
       { status, min_score, only_status: 'to_validate' });
   }
+
+  messaging() { return this.http.get<SenderProfileOut>(`${BASE}/settings/messaging`); }
+  saveMessaging(b: SenderProfile) { return this.http.put<SenderProfileOut>(`${BASE}/settings/messaging`, b); }
+
+  drafts(listId: string) {
+    return this.http.get<DraftPage>(`${BASE}/lead-lists/${listId}/drafts`, { params: { limit: 500 } });
+  }
+  createDrafts(listId: string, language: Language, instructions: string) {
+    return this.http.post<DraftBatch>(`${BASE}/lead-lists/${listId}/drafts`, { language, instructions });
+  }
+  editDraft(id: string, b: { version: number; subject: string; body: string; to_email?: string }) {
+    return this.http.patch<Draft>(`${BASE}/drafts/${id}`, b);
+  }
+  regenerateDraft(id: string, language: Language, instructions: string) {
+    return this.http.post<Draft>(`${BASE}/drafts/${id}/regenerate`, { language, instructions });
+  }
+  reviewDraft(id: string, version: number, decision: 'approved' | 'rejected') {
+    return this.http.post<Draft>(`${BASE}/drafts/${id}/review`, { version, decision });
+  }
+
   exportCsv(listId: string, status?: string) {
     let params = new HttpParams();
     if (status) params = params.set('status', status);

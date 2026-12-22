@@ -12,6 +12,7 @@ import { AuthService } from './core/auth.service';
         <nav>
           <a routerLink="/icps" routerLinkActive="active">Profils cibles (ICP)</a>
           <a routerLink="/lists" routerLinkActive="active">Listes de prospects</a>
+          <a routerLink="/settings/messaging" routerLinkActive="active">Profil d'expéditeur</a>
         </nav>
         <div class="who">{{ s.tenantName }} · {{ s.email }}
           <button class="link" (click)="logout()">Déconnexion</button></div>

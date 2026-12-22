@@ -27,6 +27,7 @@ const STAGES: Record<string, string> = {
           @if (l.status === 'completed') {
             <button (click)="export()">Exporter CSV</button>
             <button (click)="export('validated')">Exporter validés</button>
+            <a class="button primary" [routerLink]="['/lists', l.id, 'emails']">Emails ({{ l.counts['validated'] ?? 0 }} validés)</a>
           }
         </div>
       </div>

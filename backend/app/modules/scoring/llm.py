@@ -43,6 +43,12 @@ class NullProvider:
         raise LLMNotConfigured("No LLM provider configured")
 
 
+def _openai_tuning(model: str) -> dict[str, Any]:
+    """Models since GPT-5 reason before answering: they take an effort level and reject
+    `temperature` with HTTP 400. The GPT-4 family is the other way round."""
+    return {"temperature": 0.2} if model.startswith("gpt-4") else {"reasoning_effort": "low"}
+
+
 class OpenAIProvider:
     name = "openai"
 
@@ -64,7 +70,7 @@ class OpenAIProvider:
                 "type": "json_schema",
                 "json_schema": {"name": schema_name, "schema": schema, "strict": True},
             },
-            "temperature": 0.2,
+            **_openai_tuning(self._s.openai_model),
         }
         r = await self._client.post("/chat/completions", json=body)
         if r.status_code >= 400:

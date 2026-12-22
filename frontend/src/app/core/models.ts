@@ -37,3 +37,30 @@ export interface Lead {
   status: LeadStatus; note: string | null; company: Company; contacts: Contact[];
 }
 export interface LeadPage { items: Lead[]; total: number; limit: number; offset: number; }
+
+export type Language = 'fr' | 'en' | 'ar';
+export interface SenderProfile {
+  company_name: string; offer: string; value_proposition: string; call_to_action: string;
+  tone: 'professional' | 'friendly' | 'direct'; default_language: Language;
+  signature: string; postal_address: string; source_notice: string;
+  forbidden_words: string[]; max_words: number;
+}
+export interface SenderProfileOut extends SenderProfile { missing_fields: string[]; ai_provider: string; }
+
+export type DraftStatus = 'pending' | 'draft' | 'approved' | 'rejected' | 'failed';
+export interface DraftIssue { code: string; severity: 'block' | 'warn'; detail: string; }
+export interface Draft {
+  id: string; list_id: string; lead_id: string; status: DraftStatus; version: number; language: Language;
+  instructions: string; to_email: string | null; subject: string; body: string;
+  origin: 'ai' | 'template' | null; model: string | null; error: string | null;
+  edited_by: string | null; reviewed_by: string | null; reviewed_at: string | null; generated_at: string | null;
+  company_name: string; lead_rank: number; lead_score: number; lead_status: LeadStatus;
+  selection_reasons: string[]; facts_used: string[];
+  email_options: { value: string; label: string | null }[];
+  issues: DraftIssue[];
+  footer: { signature: string; company: string; postal_address: string; source_notice: string; unsubscribe_label: string };
+}
+export interface DraftPage { items: Draft[]; total: number; counts: Partial<Record<DraftStatus, number>>; }
+export interface DraftBatch {
+  queued: number; already_drafted: number; drafted_in_other_list: number; without_email: number; over_limit: number;
+}
