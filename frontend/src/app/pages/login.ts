@@ -8,26 +8,29 @@ import { AuthService } from '../core/auth.service';
   selector: 'app-login',
   imports: [FormsModule],
   template: `
-    <div class="card narrow">
-      <h1>Connexion (développement)</h1>
-      <p class="muted">En production, la connexion vient du SSO de WIND ERP. Ici, chaque
-        identifiant de partenaire crée un espace isolé.</p>
-      <form (ngSubmit)="submit()">
-        <label>Identifiant partenaire ERP<input name="erp" [(ngModel)]="erp" required /></label>
-        <label>Nom de l'entreprise<input name="tn" [(ngModel)]="tenantName" required /></label>
-        <label>Email<input name="email" type="email" [(ngModel)]="email" required /></label>
-        <label>Rôle
-          <select name="role" [(ngModel)]="role">
-            <option value="manager">Manager commercial</option>
-            <option value="sdr">Commercial (SDR)</option>
-            <option value="admin">Admin partenaire</option>
-            <option value="viewer">Lecteur</option>
-          </select>
-        </label>
-        @if (error()) { <p class="error">{{ error() }}</p> }
-        <button class="primary" type="submit" [disabled]="busy()">Entrer</button>
-      </form>
-    </div>
+    <div class="login"><div class="login-box">
+        <img src="wind-erp-logo.png" width="118" height="48" alt="Wind ERP" />
+      <div class="card">
+        <h1>Connexion</h1>
+        <p class="muted">Mode développement. En production, la connexion vient du SSO de Wind ERP.
+          Chaque identifiant de partenaire ouvre un espace isolé.</p>
+        <form class="stack divided" (ngSubmit)="submit()">
+          <label class="field"><span>Identifiant partenaire ERP</span><input name="erp" [(ngModel)]="erp" required /></label>
+          <label class="field"><span>Nom de l'entreprise</span><input name="tn" [(ngModel)]="tenantName" required /></label>
+          <label class="field"><span>Email</span><input name="email" type="email" [(ngModel)]="email" required /></label>
+          <label class="field"><span>Rôle</span>
+            <select name="role" [(ngModel)]="role">
+              <option value="manager">Manager commercial</option>
+              <option value="sdr">Commercial (SDR)</option>
+              <option value="admin">Admin partenaire</option>
+              <option value="viewer">Lecteur</option>
+            </select>
+          </label>
+          @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+          <button class="primary" type="submit" [disabled]="busy()">Se connecter</button>
+        </form>
+      </div>
+    </div></div>
   `,
 })
 export class LoginPage {
