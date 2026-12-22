@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     web_search_provider: Literal["none", "searxng", "brave"] = "none"
     web_search_searxng_url: str = "http://localhost:8888"
     # SearXNG relays to public engines, which block bursts: leave a pause between queries.
-    web_search_searxng_delay_s: float = 2.0
+    web_search_searxng_delay_s: float = 4.0
     brave_api_key: SecretStr | None = None
     web_search_timeout_s: float = 20.0
     web_search_max_queries: int = 12  # per lead list (engine quota / cost cap)

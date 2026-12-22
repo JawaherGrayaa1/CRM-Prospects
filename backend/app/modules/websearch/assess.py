@@ -26,6 +26,28 @@ _NOT_A_COMPANY_SITE = (
     "annuairetunisie.com",
     "tunisie-annuaire.com",
     "tunisieindustrie.nat.tn",
+    "infobel.com",
+    "petitfute.com",
+    "tunisieguide.com",
+    "tunisieindex.com",
+    "tunisie-actualite.com",
+    "ween.tn",
+    "trouver.tn",
+    "bonnes-adresses.tn",
+    "tunibusiness.com.tn",
+    "ben-arous.com",
+    "dnb.com",
+    "engineering10.com",
+    "findglocal.com",
+    "gifex.com",
+    "clinique.tn",
+    "cliniquetunisie.com",
+    "tunisiemedicale.com",
+    "tunisiebooking.com",
+    "lastminute.com",
+    "hotelsinsousse.com",
+    "cetime.tn",
+    "ccicentre.org.tn",
     "kompass.com",
     "europages.com",
     "europages.fr",
@@ -87,6 +109,17 @@ _NOT_A_COMPANY_SITE = (
 MAX_COMPANY_PHONES = 12  # more numbers than this on a few pages: it is a directory
 # Catalogue keywords that say nothing on a web page ("web", "contact our group").
 _WEAK_KEYWORDS = {"it", "dr", "web", "mode", "mobile", "tour", "group", "data", "store", "shop"}
+
+
+_LISTING_TITLE = re.compile(
+    r"\b(annuaire|repertoire|directory|comparateur|petites annonces)\b"
+    r"|^(la )?liste (des|de) |\b(top \d+|(les|\d+) meilleure?s)\b"
+)
+
+
+def looks_like_listing(title: str) -> bool:
+    """A page about many companies ("Liste des cliniques à Sfax", "Top 10...")."""
+    return _LISTING_TITLE.search(normalize_text(title)) is not None
 
 
 def is_company_domain(domain: str) -> bool:
@@ -169,7 +202,7 @@ def find_governorate(
 
 
 def assess(icp: dict, site: SiteFacts, localities: dict[str, str]) -> Verdict:
-    if site.phone_count > MAX_COMPANY_PHONES:
+    if site.phone_count > MAX_COMPANY_PHONES or looks_like_listing(site.title):
         return Verdict(False, "directory")
     label = site.domain.split(".")[0].replace("-", "")
     topic = _norm(" ".join([site.domain.split(".")[0], site.title, site.summary]))

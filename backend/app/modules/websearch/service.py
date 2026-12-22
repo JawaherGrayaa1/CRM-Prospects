@@ -25,7 +25,13 @@ from app.modules.enrichment.website_reader import SiteResult, WebsiteReader
 from app.modules.places.geo import GOVERNORATES
 from app.modules.places.text import domain_of, normalize_name, normalize_text
 from app.modules.sourcing.base import CandidateRecord
-from app.modules.websearch.assess import SiteFacts, assess, company_name, is_company_domain
+from app.modules.websearch.assess import (
+    SiteFacts,
+    assess,
+    company_name,
+    is_company_domain,
+    looks_like_listing,
+)
 from app.modules.websearch.providers import WebSearchError, WebSearchProvider
 from app.modules.websearch.queries import build_queries
 
@@ -54,6 +60,7 @@ async def find_sites(
     """Returns {domain: homepage URL}, best-ranked first, and the search stats."""
     sites: dict[str, str] = {}
     ranked: list[tuple[int, int, str, str]] = []
+    listings: set[str] = set()  # one listing page is enough to rule a domain out
     results = sent = failures = in_a_row = 0
     error: str | None = None
     try:
@@ -73,6 +80,8 @@ async def find_sites(
             results += len(hits)
             for rank, h in enumerate(hits):
                 dom = domain_of(h.url)
+                if dom and looks_like_listing(h.title):
+                    listings.add(dom)
                 if dom and is_company_domain(dom):
                     scheme, _, rest = h.url.partition("://")
                     ranked.append((rank, i, dom, f"{scheme}://{rest.split('/')[0]}/"))
@@ -83,7 +92,8 @@ async def find_sites(
     for _, _, dom, url in sorted(ranked):
         if len(sites) >= max_sites:
             break
-        sites.setdefault(dom, url)
+        if dom not in listings:
+            sites.setdefault(dom, url)
     complete = failures == 0 and sent == len(queries)
     status = "ok" if complete else "partial" if failures < sent else "failed"
     stats = {"status": status, "queries": sent, "results": results, "sites": len(sites)}

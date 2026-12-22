@@ -18,6 +18,7 @@ from app.modules.websearch.assess import (
     company_name,
     find_governorate,
     is_company_domain,
+    looks_like_listing,
 )
 from app.modules.websearch.providers import (
     BraveProvider,
@@ -46,17 +47,18 @@ def test_queries_cover_every_term_before_the_limit():
         "governorates": ["TN-51", "TN-52"],
     }
     queries, wanted = build_queries(icp, 3)
-    assert wanted == 6 and len(queries) == 3
-    assert [q.split()[0] for q in queries] == ["thalasso", "Hôtels", "Restaurants"]
-    assert {q.split()[-2] for q in queries} == {"Sousse", "Monastir"}
-    assert all(q.endswith("Tunisie") for q in queries)
-    assert len(set(build_queries(icp, 100)[0])) == 6
+    assert wanted == 10 and len(set(build_queries(icp, 100)[0])) == 10
+    assert queries == [
+        "thalasso Sousse Tunisie site officiel contact",
+        "hôtel Monastir Tunisie site officiel contact",
+        "restaurant Sousse Tunisie site officiel contact",
+    ]
 
 
 def test_queries_prefer_localities_and_need_a_criterion():
     icp = {"keywords": ["clinique"], "localities": ["Hammamet"], "governorates": ["TN-21"]}
-    assert build_queries(icp, 5) == (["clinique Hammamet Tunisie"], 1)
-    assert build_queries({"keywords": ["clinique"]}, 5)[0] == ["clinique Tunisie"]
+    assert build_queries(icp, 5) == (["clinique Hammamet Tunisie site officiel contact"], 1)
+    assert build_queries({"keywords": ["a"]}, 5)[0] == ["a Tunisie site officiel contact"]
     assert build_queries({"governorates": ["TN-21"]}, 5) == ([], 0)
 
 
@@ -140,6 +142,18 @@ def test_directories_are_not_companies():
     assert not is_company_domain("fr.wikipedia.org")
     assert not is_company_domain("sante.gov.tn")
     assert is_company_domain("hotel-palm.com.tn")
+
+
+def test_listing_pages_are_recognised():
+    for title in (
+        "Liste des Cliniques Sfax - Clinique Tunisie",
+        "LES 10 MEILLEURS hôtels à Sousse",
+        "Top 10 fournisseurs d'emballages",
+        "Emballage - Ben Arous Annuaire",
+    ):
+        assert looks_like_listing(title), title
+    for title in ("Hotel Marabout Sousse | Site Officiel", "Contact - Polyclinique Sfax Medina"):
+        assert not looks_like_listing(title), title
 
 
 def test_company_name():
@@ -235,6 +249,8 @@ SITES = {
 }
 HITS = [
     SearchHit("https://www.tripadvisor.com/hotels-sousse"),
+    SearchHit("https://guide.tn/hotels-sousse", "Liste des hôtels à Sousse"),
+    SearchHit("https://guide.tn/"),
     SearchHit("https://palm.tn/chambres?x=1"),
     SearchHit("https://palm.tn/"),
     SearchHit("https://marhaba.example.tn/"),
@@ -288,7 +304,7 @@ async def test_web_results_join_the_list(client):
     got, leads = await once()
     assert got["status"] == "completed"
     web = got["stats"]["web_search"]
-    assert web["status"] == "ok" and web["queries"] == 2 and web["sites"] == 4
+    assert web["status"] == "ok" and web["queries"] == 4 and web["sites"] == 4
     assert web["companies"] == 2 and web["emails"] == 1
     assert web["dropped"] == {"off_target": 1, "blocked_by_robots": 1}
     assert got["stats"]["candidates_by_source"]["web"] == 2
