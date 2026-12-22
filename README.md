@@ -25,12 +25,16 @@ cp .env.example .env               # set WP_JWT_SECRET; optionally an LLM provid
 docker compose up -d --build       # db, migrations, api, 2 workers, web
 ```
 
-Load the reference places once (about 1 minute). Put the Geofabrik Tunisia shapefiles
-(`tunisia-latest-free.shp.zip`, unzipped) in `data/osm/` first; they are used for
-governorate boundaries and as the OSM source:
+On the first start, the `places-init` service loads the reference places by itself:
+it downloads Overture places and governorate boundaries for Tunisia (about 70,000
+places, a few minutes, needs Internet) and exits. Follow it with
+`docker compose logs -f places-init`; later starts skip it once places are loaded.
+
+Optional: to add OpenStreetMap places too, unzip the Geofabrik Tunisia shapefiles
+(`tunisia-latest-free.shp.zip`) into `data/osm/` and refresh:
 
 ```bash
-docker compose --profile tools run --rm places-loader
+docker compose --profile tools run --rm places-loader   # re-downloads Overture, reloads all
 ```
 
 Then open http://localhost:8080, sign in with any partner id (dev login), create a
@@ -54,10 +58,7 @@ cd backend
 uv sync
 uv run playwright install --only-shell chromium   # optional: JS-site fallback (WP_CRAWLER_JS_RENDER)
 uv run alembic upgrade head
-uv run python -m app.cli extract-overture --out ../data/overture_tn_places.parquet
-uv run python -m app.cli load-places \
-  --admin-areas ../data/osm/gis_osm_adminareas_a_free_1 \
-  --overture ../data/overture_tn_places.parquet --osm-dir ../data/osm --osm-release 2026-12-09
+uv run python -m app.cli ensure-places --data-dir ../data --osm-dir ../data/osm
 uv run uvicorn app.main:app --reload --port 8000      # terminal 1
 uv run python -m app.worker                           # terminal 2
 

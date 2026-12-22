@@ -80,20 +80,34 @@ services:
       api: { condition: service_healthy }
     ports: ["8080:80"]
 
-  # One-off: docker compose --profile tools run --rm places-loader
+  # Loads the reference places on first start: if the places table is empty, downloads
+  # Overture places and boundaries for Tunisia (a few minutes, needs Internet) and loads
+  # them, plus the Geofabrik OSM shapefiles if you put them in ./data/osm. Exits at once
+  # when places are already loaded. Logs: docker compose logs places-init
+  places-init:
+    build: *backend-build
+    command: ["python", "-m", "app.cli", "ensure-places"]
+    environment: *backend-env
+    volumes:
+      - placesdata:/app/data
+      - ./data/osm:/app/data/osm:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: "no"
+
+  # One-off refresh (new Overture release, new OSM files):
+  # docker compose --profile tools run --rm places-loader
   places-loader:
     build: *backend-build
     profiles: ["tools"]
     environment: *backend-env
-    volumes: ["./data:/app/data"]
-    command: >
-      sh -c "python -m app.cli extract-overture --out data/overture_tn_places.parquet &&
-             python -m app.cli load-places
-               --admin-areas data/osm/gis_osm_adminareas_a_free_1
-               --overture data/overture_tn_places.parquet
-               --osm-dir data/osm"
+    volumes:
+      - placesdata:/app/data
+      - ./data/osm:/app/data/osm:ro
+    command: ["python", "-m", "app.cli", "ensure-places", "--force"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
 volumes:
   pgdata:
+  placesdata:

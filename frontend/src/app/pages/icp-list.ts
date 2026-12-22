@@ -14,13 +14,13 @@ import { PageHead } from '../shared/page-head';
   template: `
     <app-page-head [trail]="[{ label: 'Profils cibles' }]" />
 
-    @if (stats().length) {
+    @if (stats()?.length) {
       <div class="section-head"><h2>Données disponibles</h2></div>
       <div class="card"><div class="table-wrap">
         <table class="table">
           <thead><tr><th class="start">Source</th><th>Version</th><th>Lieux</th><th>Avec téléphone</th><th>Avec email</th></tr></thead>
           <tbody>
-            @for (s of stats(); track s.source) {
+            @for (s of stats() ?? []; track s.source) {
               @let src = sourceInfo(s.source);
               <tr>
                 <td class="start"><span class="source" [class]="src.key"><app-icon [name]="src.icon" />{{ src.label }}</span></td>
@@ -31,6 +31,13 @@ import { PageHead } from '../shared/page-head';
           </tbody>
         </table>
       </div></div>
+    } @else if (stats()) {
+      <div class="note error" role="alert"><app-icon name="info" /><span>
+        Aucun lieu n'est encore chargé, donc les recherches ne trouvent rien. Au démarrage,
+        l'import des lieux Overture se lance tout seul (quelques minutes, avec Internet).
+        Rechargez cette page dans un moment ; si ce message reste, voir
+        <code>docker compose logs places-init</code>.
+      </span></div>
     }
 
     <div class="section-head">
@@ -83,7 +90,7 @@ export class IcpListPage {
   sourceInfo = sourceInfo;
   loaded = signal(false);
   icps = signal<Icp[]>([]);
-  stats = signal<any[]>([]);
+  stats = signal<any[] | null>(null);
   busy = signal('');
   dialog = viewChild.required<ElementRef<HTMLDialogElement>>('confirm');
   target = signal<Icp | null>(null);

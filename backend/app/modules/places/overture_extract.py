@@ -92,3 +92,26 @@ def extract(
     table = table.replace_schema_metadata({b"overture_release": release.encode()})
     pq.write_table(table, out, compression="zstd")
     return ExtractResult(release=release, rows=table.num_rows, path=out)
+
+
+def extract_divisions(out: Path, country: str = "TN", release: str | None = None) -> ExtractResult:
+    """Download the country's governorate (`region`) and delegation (`county`) land
+    polygons from Overture's divisions theme. They carry ISO 3166-2 codes, so places can
+    be assigned to governorates without the Geofabrik OSM shapefiles."""
+    fs = _fs()
+    release = release or latest_release(fs)
+    path = f"{BUCKET}/release/{release}/theme=divisions/type=division_area/"
+    dataset = ds.dataset(path, filesystem=fs, format="parquet")
+    flt = (
+        (pc.field("country") == country)
+        & pc.field("subtype").isin(["region", "county"])
+        & (pc.field("class") == "land")
+    )
+    log.info("Extracting Overture divisions release=%s country=%s", release, country)
+    table: pa.Table = dataset.to_table(
+        columns=["id", "subtype", "region", "names", "geometry"], filter=flt
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table = table.replace_schema_metadata({b"overture_release": release.encode()})
+    pq.write_table(table, out, compression="zstd")
+    return ExtractResult(release=release, rows=table.num_rows, path=out)

@@ -109,6 +109,31 @@ class AdminLookup:
             )
         return cls(govs, dels)
 
+    @classmethod
+    def from_overture_divisions(cls, path: Path) -> AdminLookup:
+        """From `overture_extract.extract_divisions` output: `region` areas are
+        governorates (keyed by their ISO code), `county` areas are delegations."""
+        import pyarrow.parquet as pq
+        from shapely import wkb
+        from shapely.prepared import prep
+
+        govs: list[_Area] = []
+        dels: list[_Area] = []
+        for r in pq.read_table(path).to_pylist():
+            geom = wkb.loads(r["geometry"])
+            name = (r.get("names") or {}).get("primary") or ""
+            area = _Area(code="", name=name, polygon=prep(geom), bounds=geom.bounds)
+            if r["subtype"] == "region":
+                code = (r.get("region") or "").upper()
+                if code in GOVERNORATES:
+                    area.code = code
+                    govs.append(area)
+            elif r["subtype"] == "county":
+                dels.append(area)
+        if not govs:
+            raise ValueError(f"No Tunisian governorate found in {path}.")
+        return cls(govs, dels)
+
     @staticmethod
     def _find(areas: list[_Area], lon: float, lat: float) -> _Area | None:
         from shapely.geometry import Point
