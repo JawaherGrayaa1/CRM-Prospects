@@ -17,6 +17,8 @@ export const routes: Routes = [
       { path: 'icps/:id', loadComponent: () => import('./pages/icp-form').then((m) => m.IcpFormPage) },
       { path: 'lists', loadComponent: () => import('./pages/lists').then((m) => m.ListsPage) },
       { path: 'lists/:id', loadComponent: () => import('./pages/list-detail').then((m) => m.ListDetailPage) },
+      { path: 'lists/:id/emails', loadComponent: () => import('./pages/drafts').then((m) => m.DraftsPage) },
+      { path: 'settings/messaging', loadComponent: () => import('./pages/messaging').then((m) => m.MessagingPage) },
     ],
   },
   { path: '**', redirectTo: '' },

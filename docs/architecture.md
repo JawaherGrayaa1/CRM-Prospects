@@ -2,7 +2,8 @@
 
 This module is the first slice of the WIND ERP automated prospecting product (spec
 "Cahier des charges v1.3"): **find prospects for an ICP, enrich them, score and rank
-them, and save them as a reviewable lead list.** Email drafting and sending come next.
+them, save them as a reviewable lead list, and draft a first email for each validated
+lead.** Sending comes next.
 
 ## Shape of the system
 
@@ -45,6 +46,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/enrichment/` | polite website reader (contact pages → emails, phones, summary) |
 | `modules/scoring/` | explainable rules score, LLM provider layer, AI fit score |
 | `modules/leads/pipeline.py` | the lead-list job: search → resolve → enrich → score → publish |
+| `modules/drafting/` | sender profile, email writer (LLM or template), guardrails, the draft job |
 | `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
 | `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
 | `api/` | REST routes and schemas |
@@ -126,6 +128,24 @@ relay to the ERP's event bus (`lead.qualified`, `usage.reported`).
 where the real REST client goes. Dev login stands in for the ERP's OIDC SSO and issues
 tokens with the same claims (`sub`, `tid`, `roles`).
 
+**D10. Drafts are written by a model, checked by code, approved by a person.** Each
+validated lead gets at most one draft, and a company already drafted in another list is
+skipped (EF-34). One job per draft, so each retries alone and a slow local model never hits
+the job time limit; drafts queue behind searches. `guardrails.py` is deterministic (EF-43):
+empty text, length, forbidden words, leftover placeholders, no recipient or an incomplete
+sender profile block approval; figures or links not found in the known facts, the wrong
+language and personal mailboxes are warnings for the reviewer. The checks are recomputed on
+every read, so they follow later edits to the text or profile. If they find something in
+the model's first version, it gets one correction round. They cannot prove that a sentence
+is true, which is why a person approves every email. The model never receives email
+addresses or phone numbers (EF-55). Signature, postal address, data source and unsubscribe
+label are built outside the editable body, so they cannot be removed (EF-05, §9.2); the
+unsubscribe link itself arrives with sending. `version` changes on every edit and
+regeneration, so nobody approves a text other than the one on their screen and a
+superseded job writes nothing. Editing an approved draft sends it back to review. Before
+sending, the sending stage must check again that the lead is still validated and that the
+guardrails pass.
+
 ## Data sources
 
 | Source | What it gives | Licence | How it gets in |
@@ -154,8 +174,8 @@ point-in-polygon on OSM admin boundaries.
 
 ## Next steps
 
-1. Email drafting: per-lead message generation with guardrails and human validation
-   (EF-40–44), on top of validated leads.
+1. Sending approved drafts behind guardrails: mailboxes, exclusion list, quotas, working
+   hours, unsubscribe link, follow-ups (EF-02–04, EF-40, EF-46, EF-50–59).
 2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the ERP mock for its REST API.
 3. Email verification provider (valid / risky / invalid) before any sending.
 4. Credits enforcement on the usage ledger, per-plan feature flags.

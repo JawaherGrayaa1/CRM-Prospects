@@ -20,6 +20,7 @@ import structlog
 from app.core.config import get_settings
 from app.core.db import dispose_engines, system_session, tenant_session
 from app.core.logging import configure_logging, get_logger
+from app.modules.drafting.service import generate_draft, mark_draft_failed
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
 
@@ -36,8 +37,16 @@ async def _build_list_failed(tenant_id: UUID, payload: dict, error: str) -> None
     await mark_list_failed(tenant_id, UUID(payload["list_id"]), error)
 
 
-HANDLERS: dict[str, Handler] = {"build_lead_list": _build_list}
-ON_FINAL_FAILURE = {"build_lead_list": _build_list_failed}
+async def _draft_email(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await generate_draft(tenant_id, UUID(payload["draft_id"]), payload["version"])
+
+
+async def _draft_email_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await mark_draft_failed(tenant_id, UUID(payload["draft_id"]), payload["version"], error)
+
+
+HANDLERS: dict[str, Handler] = {"build_lead_list": _build_list, "draft_email": _draft_email}
+ON_FINAL_FAILURE = {"build_lead_list": _build_list_failed, "draft_email": _draft_email_failed}
 
 
 class Worker:

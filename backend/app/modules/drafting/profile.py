@@ -1,0 +1,57 @@
+"""The sender profile: who writes, what they sell and in what tone (EF-01, EF-05).
+Stored in tenants.settings["messaging"], one per tenant."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Tenant
+
+Language = Literal["fr", "en", "ar"]
+Tone = Literal["professional", "friendly", "direct"]
+
+SETTINGS_KEY = "messaging"
+REQUIRED = ("company_name", "offer", "signature", "postal_address")
+
+
+class SenderProfile(BaseModel):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    company_name: str = Field(default="", max_length=120)
+    offer: str = Field(default="", max_length=600)
+    value_proposition: str = Field(default="", max_length=600)
+    call_to_action: str = Field(default="", max_length=200)
+    tone: Tone = "professional"
+    default_language: Language = "fr"
+    signature: str = Field(default="", max_length=400)
+    postal_address: str = Field(default="", max_length=300)
+    source_notice: str = Field(default="", max_length=300)  # empty = standard text
+    forbidden_words: list[str] = Field(default_factory=list, max_length=50)
+    max_words: int = Field(default=150, ge=50, le=400)
+
+    @field_validator("forbidden_words")
+    @classmethod
+    def _clean(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(w.strip()[:60] for w in v if w.strip()))
+
+    def missing(self) -> list[str]:
+        return [f for f in REQUIRED if not getattr(self, f)]
+
+
+async def load_profile(s: AsyncSession) -> SenderProfile:
+    # RLS shows the current tenant's row only.
+    settings = (await s.execute(select(Tenant.settings))).scalar_one()
+    return SenderProfile.model_validate(settings.get(SETTINGS_KEY) or {})
+
+
+async def save_profile(s: AsyncSession, profile: SenderProfile) -> None:
+    # `||` replaces this key only, so other settings are never overwritten.
+    await s.execute(
+        update(Tenant)
+        .where(Tenant.id == func.current_tenant())
+        .values(settings=Tenant.settings.op("||")({SETTINGS_KEY: profile.model_dump()}))
+    )

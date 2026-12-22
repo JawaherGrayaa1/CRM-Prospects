@@ -32,12 +32,14 @@ class Settings(BaseSettings):
     # LLM provider: "none" keeps scoring rules-only.
     llm_provider: Literal["none", "openai", "ollama"] = "none"
     openai_api_key: SecretStr | None = None
-    openai_model: str = "gpt-4.1-mini"
+    openai_model: str = "gpt-6-luna"
     openai_base_url: str = "https://api.openai.com/v1"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1"
     llm_timeout_s: float = 30.0
     llm_max_leads_per_list: int = 100
+    # Writing an email takes longer than returning a score, above all on a local Ollama model.
+    draft_llm_timeout_s: float = 180.0
 
     # Website reader
     crawler_enabled: bool = True

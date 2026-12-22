@@ -4,7 +4,8 @@ Define an ideal customer profile (ICP), and the module searches Tunisian busines
 (Overture Maps + OpenStreetMap), merges duplicates across sources, reads company
 websites for missing emails and phones, scores and ranks each company against the ICP
 (explainable rules, plus AI when configured), and saves the result as a lead list your
-team validates or rejects and exports to CSV.
+team validates or rejects and exports to CSV. It then drafts a first email for each
+validated lead, which a person edits and approves. **It does not send emails yet.**
 
 Multi-tenant from day one: every partner's data is isolated by Postgres row-level
 security. See [docs/architecture.md](docs/architecture.md) for the design and the
@@ -63,17 +64,28 @@ uv run python -m app.worker                           # terminal 2
 cd ../frontend && npm install && npx ng serve         # terminal 3 → http://localhost:4200
 ```
 
+## Email drafting
+
+1. Fill in **Profil d'expéditeur** once (manager or admin): company, offer, tone, language,
+   signature, postal address, forbidden words.
+2. Validate leads in a list, open **Emails** and click **Rédiger**. Workers write one draft
+   per validated lead that has an email address.
+3. Review each draft: edit, regenerate with an instruction, approve or reject.
+
+With `WP_LLM_PROVIDER=openai` or `ollama` the AI writes each email from the company's
+public facts and website. With `none` a standard template is filled in instead.
+
 ### Tests
 
 ```bash
 cd backend && uv run pytest -q     # needs the wind_test database above
 ```
 
-38 tests: normalisation and scoring rules, cross-source merging, the website reader
+The suite covers normalisation and scoring rules, cross-source merging, the website reader
 (robots.txt, extraction, SSRF guard, and the headless-Chromium fallback for JavaScript
 sites, which is skipped if Chromium is not installed), tenant isolation through the API and in raw SQL,
 the job queue (SKIP LOCKED, retries, final failure), and the full flow ICP → list →
-review → CSV export.
+review → CSV export, and email drafting (guardrails, review, both LLM adapters).
 
 ## Configuration
 
@@ -87,6 +99,8 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_JWT_SECRET` | dev value | **change in any shared environment** |
 | `WP_DEV_LOGIN_ENABLED` | `true` | turn off once the ERP SSO is wired in |
 | `WP_LLM_PROVIDER` | `none` | `none`, `openai` (needs `WP_OPENAI_API_KEY`) or `ollama` |
+| `WP_OPENAI_MODEL` | `gpt-6-luna` | OpenAI shuts `gpt-4.1-mini`, the earlier default, down on 2027-01-14 |
+| `WP_DRAFT_LLM_TIMEOUT_S` | `180` | time limit for writing one email |
 | `WP_LLM_MAX_LEADS_PER_LIST` | `100` | AI scores only the top N leads (cost cap) |
 | `WP_CRAWLER_ENABLED` | `true` | read company websites during searches |
 | `WP_CRAWLER_MAX_SITES_PER_LIST` | `150` | website reads per list (cost/time cap) |
@@ -109,6 +123,11 @@ All settings are environment variables prefixed `WP_` (see
 | `GET /lead-lists/{id}/leads` | ranked leads with company, contacts, provenance, score breakdown |
 | `PATCH /leads/{id}` | validate / reject / note |
 | `POST /lead-lists/{id}/leads/bulk-status` | e.g. validate everything ≥ 70 |
+| `GET/PUT /settings/messaging` | sender profile (PUT: manager or admin) |
+| `POST /lead-lists/{id}/drafts` | draft emails for validated leads (async, returns 202) |
+| `GET /lead-lists/{id}/drafts`, `GET /drafts/{id}` | drafts with issues, recipients, mandatory footer |
+| `PATCH /drafts/{id}` | edit subject, body or recipient |
+| `POST /drafts/{id}/regenerate`, `/review` | write again; approve or reject |
 | `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |
 
 ## Data licences

@@ -152,6 +152,34 @@ class Lead(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class EmailDraft(Base):
+    __tablename__ = "email_drafts"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    list_id: Mapped[UUID] = mapped_column(PGUUID)
+    lead_id: Mapped[UUID] = mapped_column(PGUUID)
+    company_id: Mapped[UUID] = mapped_column(PGUUID)
+    status: Mapped[str] = mapped_column(Text, default="pending")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    language: Mapped[str] = mapped_column(Text)
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    to_email: Mapped[str | None] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    origin: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    prompt_version: Mapped[str | None] = mapped_column(Text)
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    edited_by: Mapped[str | None] = mapped_column(Text)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Job(Base):
     __tablename__ = "jobs"
     id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
