@@ -16,8 +16,12 @@ COPY --from=deps /app/.venv /app/.venv
 # image (about 300 MB less); the reader then stays on plain HTTP.
 ARG INSTALL_CHROMIUM=true
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# Playwright's bundled Node driver needs libatomic1 (and libstdc++) just to start, before
+# `--with-deps` can install Chromium's own libraries; the slim image has no libatomic1.
 RUN if [ "$INSTALL_CHROMIUM" = "true" ]; then \
-      /app/.venv/bin/python -m playwright install --with-deps --only-shell chromium \
+      apt-get update \
+      && apt-get install -y --no-install-recommends libatomic1 libstdc++6 \
+      && /app/.venv/bin/python -m playwright install --with-deps --only-shell chromium \
       && rm -rf /var/lib/apt/lists/* && chmod -R a+rX /ms-playwright; \
     fi
 COPY . .
