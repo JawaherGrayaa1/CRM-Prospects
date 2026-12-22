@@ -25,6 +25,8 @@ RUN if [ "$INSTALL_CHROMIUM" = "true" ]; then \
       && rm -rf /var/lib/apt/lists/* && chmod -R a+rX /ms-playwright; \
     fi
 COPY . .
+# Download cache for the places loader (a named volume in Docker Compose).
+RUN mkdir -p /app/data && chown app:app /app/data
 ENV PATH="/app/.venv/bin:$PATH" WP_ENV=prod
 USER app
 EXPOSE 8000

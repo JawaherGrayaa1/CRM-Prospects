@@ -34,29 +34,102 @@ def load_places(
         Path("data/osm/gis_osm_adminareas_a_free_1"),
         help="OSM admin areas shapefile (without extension), used to assign governorates",
     ),
+    divisions: Path = typer.Option(
+        None,
+        help="Overture divisions parquet (from extract-overture-divisions); used instead "
+        "of --admin-areas to assign governorates",
+    ),
     overture: Path = typer.Option(None, help="Overture extract parquet"),
     osm_dir: Path = typer.Option(None, help="Directory with Geofabrik OSM shapefiles"),
     osm_release: str = typer.Option(None, help="OSM extract date, e.g. 2026-12-09"),
 ) -> None:
     """Load reference places into Postgres (idempotent upsert per source)."""
     from app.modules.places.geo import AdminLookup
-    from app.modules.places.loader import iter_osm, iter_overture, load_rows
 
-    if not admin_areas.with_suffix(".shp").exists():
-        raise typer.BadParameter(
-            f"{admin_areas}.shp not found. Unzip the Geofabrik Tunisia shapefiles "
-            "(tunisia-latest-free.shp.zip) into data/osm/ first.",
-            param_hint="--admin-areas",
-        )
-    if osm_dir and not any(
-        (osm_dir / f"{layer}.shp").exists()
-        for layer in ("gis_osm_pois_free_1", "gis_osm_pois_a_free_1")
-    ):
+    if osm_dir and not _has_osm_pois(osm_dir):
         raise typer.BadParameter(
             f"No gis_osm_pois_free_1.shp or gis_osm_pois_a_free_1.shp in {osm_dir}.",
             param_hint="--osm-dir",
         )
-    admin = AdminLookup.from_shapefile(admin_areas)
+    if divisions:
+        admin = AdminLookup.from_overture_divisions(divisions)
+    elif admin_areas.with_suffix(".shp").exists():
+        admin = AdminLookup.from_shapefile(admin_areas)
+    else:
+        raise typer.BadParameter(
+            f"{admin_areas}.shp not found. Unzip the Geofabrik Tunisia shapefiles "
+            "(tunisia-latest-free.shp.zip) into data/osm/ first, or pass --divisions.",
+            param_hint="--admin-areas",
+        )
+    if _load(admin, overture, osm_dir, osm_release) == 0:
+        typer.echo("No places loaded: searches will return 0 prospects.", err=True)
+        raise typer.Exit(1)
+
+
+@cli.command("extract-overture-divisions")
+def extract_overture_divisions(
+    out: Path = typer.Option(Path("data/overture_tn_divisions.parquet")),
+    release: str = typer.Option(None, help="Overture release. Default: latest"),
+) -> None:
+    """Download Tunisia's governorate and delegation boundaries from Overture."""
+    from app.modules.places.overture_extract import extract_divisions
+
+    r = extract_divisions(out, release=release)
+    typer.echo(f"Extracted {r.rows} boundaries from release {r.release} to {r.path}")
+
+
+@cli.command("ensure-places")
+def ensure_places(
+    data_dir: Path = typer.Option(Path("data"), help="Where downloads are cached"),
+    osm_dir: Path = typer.Option(
+        Path("data/osm"), help="Geofabrik OSM shapefiles, loaded too when present"
+    ),
+    force: bool = typer.Option(False, help="Reload even if places are already loaded"),
+) -> None:
+    """Load the reference places if the table is empty: download Overture places and
+    boundaries for Tunisia, then load them (and OSM POIs when the shapefiles are there).
+    Run at startup by Docker Compose, so a fresh install can search without manual steps."""
+    from app.modules.places.geo import AdminLookup
+    from app.modules.places.overture_extract import extract, extract_divisions
+
+    if not force and (n := _count_places()):
+        typer.echo(f"{n} places already loaded; nothing to do (use --force to reload).")
+        return
+    places_file = data_dir / "overture_tn_places.parquet"
+    divisions_file = data_dir / "overture_tn_divisions.parquet"
+    if force or not divisions_file.exists():
+        typer.echo("Downloading Tunisia boundaries from Overture...")
+        typer.echo(str(extract_divisions(divisions_file)))
+    if force or not places_file.exists():
+        typer.echo("Downloading Tunisia places from Overture (a few minutes)...")
+        typer.echo(str(extract(places_file)))
+    admin = AdminLookup.from_overture_divisions(divisions_file)
+    osm = osm_dir if _has_osm_pois(osm_dir) else None
+    if osm is None:
+        typer.echo(f"No OSM shapefiles in {osm_dir}; loading Overture only.")
+    if _load(admin, places_file, osm, None) == 0:
+        typer.echo("No places loaded: searches will return 0 prospects.", err=True)
+        raise typer.Exit(1)
+
+
+def _has_osm_pois(osm_dir: Path) -> bool:
+    return any(
+        (osm_dir / f"{layer}.shp").exists()
+        for layer in ("gis_osm_pois_free_1", "gis_osm_pois_a_free_1")
+    )
+
+
+def _count_places() -> int:
+    import psycopg
+
+    url = get_settings().database_admin_url.replace("postgresql+asyncpg", "postgresql")
+    with psycopg.connect(url) as conn:
+        return conn.execute("SELECT count(*) FROM places").fetchone()[0]
+
+
+def _load(admin, overture: Path | None, osm_dir: Path | None, osm_release: str | None) -> int:
+    from app.modules.places.loader import iter_osm, iter_overture, load_rows
+
     loaded = 0
     if overture:
         s = load_rows("overture", iter_overture(overture), admin)
@@ -66,9 +139,7 @@ def load_places(
         s = load_rows("osm", iter_osm(osm_dir, osm_release), admin)
         typer.echo(s)
         loaded += s.loaded
-    if loaded == 0:
-        typer.echo("No places loaded: searches will return 0 prospects.", err=True)
-        raise typer.Exit(1)
+    return loaded
 
 
 @cli.command("provision-tenant")
