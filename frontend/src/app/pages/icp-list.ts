@@ -1,5 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { Labels, sourceInfo } from '../core/labels';
@@ -36,6 +37,7 @@ import { PageHead } from '../shared/page-head';
       <h2>Profils de client idéal</h2>
       <a class="button primary" routerLink="/icps/new"><app-icon name="plus" />Nouveau profil</a>
     </div>
+    @if (deleted(); as name) { <div class="note" role="status"><app-icon name="info" /><span>Le profil « <bdi>{{ name }}</bdi> » a été supprimé.</span></div> }
     <div class="card"><div class="table-wrap">
       <table class="table">
         <thead><tr><th class="start profile">Profil</th><th>Secteurs</th><th>Gouvernorats</th><th>Mots-clés</th><th>Modifié le</th><th>Actions</th></tr></thead>
@@ -51,6 +53,7 @@ import { PageHead } from '../shared/page-head';
               <td><div class="actions">
                 <button type="button" class="primary run" (click)="run(i)" [disabled]="busy() === i.id"><app-icon name="play" />Lancer</button>
                 <a class="button act" [routerLink]="['/icps', i.id]" title="Modifier" [attr.aria-label]="'Modifier ' + i.name"><app-icon name="edit" /></a>
+                <button type="button" class="act" (click)="askDelete(i)" title="Supprimer" [attr.aria-label]="'Supprimer ' + i.name"><app-icon name="trash" /></button>
               </div></td>
             </tr>
           } @empty {
@@ -59,6 +62,18 @@ import { PageHead } from '../shared/page-head';
         </tbody>
       </table>
     </div></div>
+
+    <dialog #confirm class="card" aria-labelledby="delete-title" (cancel)="keepOpenWhileDeleting($event)">
+      <h3 id="delete-title">Supprimer ce profil ?</h3>
+      <p>Le profil « <bdi>{{ target()?.name }}</bdi> » ne sera plus disponible pour lancer une recherche.
+        Les listes de prospects et les emails déjà créés avec ce profil sont conservés.</p>
+      @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
+      <div class="actions">
+        <span class="spacer"></span>
+        <button type="button" class="light" [disabled]="deleting()" (click)="confirm.close()">Annuler</button>
+        <button type="button" class="danger" [disabled]="deleting()" (click)="remove(target()!)"><app-icon name="trash" />Supprimer</button>
+      </div>
+    </dialog>
   `,
 })
 export class IcpListPage {
@@ -70,6 +85,11 @@ export class IcpListPage {
   icps = signal<Icp[]>([]);
   stats = signal<any[]>([]);
   busy = signal('');
+  dialog = viewChild.required<ElementRef<HTMLDialogElement>>('confirm');
+  target = signal<Icp | null>(null);
+  deleting = signal(false);
+  deleted = signal('');
+  error = signal('');
 
   constructor() {
     this.api.icps().subscribe((r) => { this.icps.set(r); this.loaded.set(true); });
@@ -79,5 +99,34 @@ export class IcpListPage {
   run(i: Icp) {
     this.busy.set(i.id);
     this.api.createList(i.id, 200).subscribe((l) => this.router.navigate(['/lists', l.id]));
+  }
+
+  askDelete(i: Icp) {
+    this.error.set('');
+    this.deleted.set('');
+    this.target.set(i);
+    this.dialog().nativeElement.showModal();
+  }
+
+  keepOpenWhileDeleting(e: Event) {
+    if (this.deleting()) e.preventDefault();
+  }
+
+  remove(i: Icp) {
+    this.deleting.set(true);
+    this.error.set('');
+    this.api.archiveIcp(i.id).subscribe({
+      next: () => {
+        this.deleting.set(false);
+        this.icps.update((all) => all.filter((x) => x.id !== i.id));
+        this.deleted.set(i.name);
+        this.dialog().nativeElement.close();
+      },
+      error: (e: HttpErrorResponse) => {
+        this.deleting.set(false);
+        this.error.set(e.status === 403 ? "Vous n'avez pas le droit de supprimer un profil."
+          : 'La suppression a échoué. Réessayez.');
+      },
+    });
   }
 }
