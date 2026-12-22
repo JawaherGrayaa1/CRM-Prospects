@@ -73,6 +73,11 @@ main { padding: 44px 40px 64px; }
   div { display: flex; flex-direction: column; padding: 4px 24px; border-inline-start: 1px solid var(--line-soft); margin-inline-start: -1px; }
   b { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; } span { color: var(--muted); font-size: 13px; } }
 
+/* ---------- dialog ---------- */
+dialog { width: min(520px, calc(100% - 32px)); margin: auto; border: 0; color: inherit;
+  h3 { margin-bottom: 12px; } .actions { margin-top: 24px; } .note { margin: 16px 0 0; } }
+dialog::backdrop { background: rgb(15 23 42 / .5); }
+
 /* ---------- buttons ---------- */
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 8px 24px;
   border: 0; border-radius: 8px; background: var(--ink-bar); color: #fff; font: inherit; font-weight: 500; cursor: pointer;
@@ -83,6 +88,8 @@ button.primary:hover, .button.primary:hover { background: var(--yellow-dark); }
 button:disabled { opacity: .45; cursor: default; pointer-events: none; }
 button.light { background: #fff; color: var(--text); border: 1px solid var(--line); box-shadow: none; }
 button.light:hover { background: #f1f5f9; }
+button.danger { background: var(--ko); }
+button.danger:hover { background: #991b1b; }
 button.tall { min-height: 54px; }
 button.run { min-height: 34px; padding: 4px 14px; box-shadow: none; app-icon { width: 16px; height: 16px; } }
 button.plain { min-height: 36px; width: 36px; padding: 0; border-radius: 50%; background: none; color: #475569; box-shadow: none; }
