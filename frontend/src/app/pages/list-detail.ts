@@ -1,9 +1,13 @@
 import { Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DecimalPipe, PercentPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { CONTACT_KIND, CONTACT_LABEL, LEAD_STATUS, Labels, SCORE_PARTS, leadSources, sourceInfo } from '../core/labels';
 import { Contact, Lead, LeadList, LeadStatus } from '../core/models';
+import { Icon } from '../shared/icon';
+import { PageHead } from '../shared/page-head';
+import { Paginator } from '../shared/paginator';
 
 const STAGES: Record<string, string> = {
   search: 'Recherche dans les sources', pre_score: 'Fusion et pré-score',
@@ -12,123 +16,138 @@ const STAGES: Record<string, string> = {
 
 @Component({
   selector: 'app-list-detail',
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DecimalPipe, PercentPipe, Icon, PageHead, Paginator],
   template: `
     @if (list(); as l) {
-      <div class="page-head">
-        <div>
-          <a routerLink="/lists">← Listes</a>
-          <h1>{{ l.name }}</h1>
-          <span class="status" [class]="l.status">{{ l.status }}</span>
-          <small class="muted"> créée le {{ l.created_at | date: 'short' }}</small>
-        </div>
-        <div class="row">
-          @if (running()) { <button (click)="cancel()">Annuler</button> }
-          @if (l.status === 'completed') {
-            <button (click)="export()">Exporter CSV</button>
-            <button (click)="export('validated')">Exporter validés</button>
-            <a class="button primary" [routerLink]="['/lists', l.id, 'emails']">Emails ({{ l.counts['validated'] ?? 0 }} validés)</a>
-          }
-        </div>
-      </div>
+      <app-page-head [trail]="[{ label: 'Listes de prospects', link: '/lists' }, { label: l.name }]" />
 
       @if (running()) {
-        <div class="card info">
-          <div class="spinner"></div>
-          {{ stageLabel(l.job?.progress?.['stage']) }}
-          @if (l.job?.progress?.['to_enrich']) { · {{ l.job?.progress?.['enriched'] }}/{{ l.job?.progress?.['to_enrich'] }} sites }
-          @if (l.job?.progress?.['ai_total']) { · IA {{ l.job?.progress?.['ai_total'] }} prospects }
+        <div class="note" role="status">
+          <span class="spinner"></span>
+          <span>{{ stageLabel(l.job?.progress?.['stage']) }}
+            @if (l.job?.progress?.['to_enrich']) { · {{ l.job?.progress?.['enriched'] }}/{{ l.job?.progress?.['to_enrich'] }} sites }
+            @if (l.job?.progress?.['ai_total']) { · IA {{ l.job?.progress?.['ai_total'] }} prospects }</span>
+          <span class="spacer"></span>
+          <button type="button" (click)="cancel()">Annuler la recherche</button>
         </div>
       }
-      @if (l.status === 'failed') { <div class="card error">Échec : {{ l.error }}</div> }
+      @if (l.status === 'failed') { <div class="note error" role="alert">La recherche a échoué : {{ l.error }}</div> }
+      @if (l.status === 'cancelled') { <div class="note">Cette recherche a été annulée.</div> }
 
       @if (l.status === 'completed') {
-        <div class="stats">
-          <div><b>{{ l.stats['candidates'] }}</b><span>candidats</span></div>
-          <div><b>{{ l.stats['merged_companies'] }}</b><span>entreprises uniques</span></div>
-          <div><b>{{ l.stats['websites_read_ok'] ?? 0 }}/{{ l.stats['websites_to_read'] ?? 0 }}</b><span>sites lus</span></div>
-          <div><b>{{ l.stats['emails_found_on_websites'] ?? 0 }}</b><span>emails trouvés sur sites</span></div>
-          <div><b>{{ l.stats['ai_scored'] ?? 0 }}</b><span>scorés par l'IA</span></div>
-          <div><b>{{ l.stats['leads'] }}</b><span>prospects classés</span></div>
+        <div class="tabs">
+          @for (t of tabs; track t.status) {
+            <button type="button" [class.active]="status === t.status" [attr.aria-pressed]="status === t.status" (click)="setTab(t.status)">
+              {{ t.label }} ({{ t.status ? (l.counts[t.status] ?? 0) : total(l) }})</button>
+          }
         </div>
+
         @if (l.stats['sources_not_loaded']?.length) {
-          <div class="card error">
-            Aucune donnée de référence chargée pour : {{ l.stats['sources_not_loaded'].join(', ') }}.
-            La recherche n'a donc rien pu trouver. Lancez une fois l'import des lieux
+          <div class="note error"><span>
+            Aucune donnée de référence chargée pour : {{ sourceNames(l.stats['sources_not_loaded']) }}.
+            La recherche n'a donc rien pu y trouver. Lancez une fois l'import des lieux
             (<code>docker compose --profile tools run --rm places-loader</code>, voir le README),
-            puis relancez la recherche.
-          </div>
-        }
-        @if (l.stats['ai_status'] === 'not_configured') {
-          <p class="muted">Score IA non configuré : le classement utilise les règles seules.</p>
+            puis relancez la recherche.</span></div>
         }
 
-        <div class="toolbar">
-          <select [(ngModel)]="status" (change)="reload(true)">
-            <option value="">Tous ({{ total(l) }})</option>
-            <option value="to_validate">À valider ({{ l.counts['to_validate'] ?? 0 }})</option>
-            <option value="validated">Validés ({{ l.counts['validated'] ?? 0 }})</option>
-            <option value="rejected">Rejetés ({{ l.counts['rejected'] ?? 0 }})</option>
-          </select>
-          <input placeholder="Rechercher une entreprise" [(ngModel)]="q" (keyup.enter)="reload(true)" />
-          <span class="spacer"></span>
-          <label>Valider tout ≥ <input type="number" min="0" max="100" [(ngModel)]="bulkMin" class="small" /></label>
-          <button class="primary" (click)="bulk()">Valider</button>
+        <form class="card filters" (ngSubmit)="reload(true)">
+          <label class="field"><span>Entreprise</span><input name="q" [(ngModel)]="q" placeholder="Nom de l'entreprise" /></label>
+          <label class="slider"><span>Score minimum <b>{{ minScore }}</b></span>
+            <input type="range" name="min" min="0" max="100" [style.--v]="minScore" [(ngModel)]="minScore" /></label>
+          <button class="primary" type="submit">Rechercher</button>
+          <button type="button" (click)="resetFilters()">Réinitialiser</button>
+        </form>
+
+        <div class="card stats">
+          <div><b>{{ l.stats['candidates'] ?? 0 | number }}</b><span>candidats</span></div>
+          <div><b>{{ l.stats['merged_companies'] ?? 0 | number }}</b><span>entreprises uniques</span></div>
+          <div><b>{{ l.stats['websites_read_ok'] ?? 0 }}/{{ l.stats['websites_to_read'] ?? 0 }}</b><span>sites lus</span></div>
+          <div><b>{{ l.stats['emails_found_on_websites'] ?? 0 }}</b><span>emails trouvés sur les sites</span></div>
+          <div><b>{{ l.stats['ai_scored'] ?? 0 }}</b><span>évalués par l'IA</span></div>
+          <div><b>{{ l.stats['leads'] ?? 0 | number }}</b><span>prospects classés</span></div>
         </div>
 
-        <table class="table leads">
-          <thead><tr><th>#</th><th>Score</th><th>Entreprise</th><th>Lieu</th><th>Email</th><th>Téléphone</th><th>Statut</th></tr></thead>
-          <tbody>
-            @for (lead of leads(); track lead.id) {
-              <tr (click)="toggle(lead.id)" class="clickable" [class.open]="open() === lead.id">
-                <td>{{ lead.rank }}</td>
-                <td><div class="score" [style.--v]="lead.score">{{ lead.score }}</div>
-                  @if (lead.ai_score !== null) { <small class="muted">IA {{ lead.ai_score }}</small> }</td>
-                <td><b dir="auto">{{ lead.company.name }}</b><br /><small class="muted">{{ lead.company.category }}</small></td>
-                <td dir="auto">{{ lead.company.locality || lead.company.governorate_code }}</td>
-                <td>{{ best(lead.contacts, 'email')?.value ?? '—' }}</td>
-                <td>{{ best(lead.contacts, 'phone')?.value ?? '—' }}</td>
-                <td (click)="$event.stopPropagation()">
-                  <button class="icon ok" [class.on]="lead.status === 'validated'" title="Valider"
-                    (click)="setStatus(lead, 'validated')">✓</button>
-                  <button class="icon ko" [class.on]="lead.status === 'rejected'" title="Rejeter"
-                    (click)="setStatus(lead, 'rejected')">✕</button>
-                </td>
-              </tr>
-              @if (open() === lead.id) {
-                <tr class="detail"><td colspan="7">
-                  <div class="cols">
-                    <div>
-                      <h4>Pourquoi ce score</h4>
-                      <ul>@for (r of lead.breakdown.reasons ?? []; track r) { <li>{{ r }}</li> }</ul>
-                      <p class="muted">
-                        @for (c of comps(lead); track c[0]) { {{ c[0] }} {{ c[1] }} · }
-                        règles {{ lead.rule_score }}
-                      </p>
-                      @if (lead.ai_reason) { <p><b>IA :</b> {{ lead.ai_reason }}</p> }
-                      @if (lead.company.address) { <p dir="auto">{{ lead.company.address }}</p> }
-                    </div>
-                    <div>
-                      <h4>Coordonnées et provenance</h4>
-                      <table class="table compact">
-                        @for (c of lead.contacts; track c.kind + c.value) {
-                          <tr><td>{{ c.kind }}</td><td>{{ c.value }}</td><td>{{ c.label }}</td>
-                            <td>{{ c.confidence }}%</td>
-                            <td><small class="muted">{{ sources(c) }}</small></td></tr>
-                        }
-                      </table>
-                      <small class="muted">Sources de la fiche : {{ refSources(lead) }}</small>
-                    </div>
-                  </div>
-                </td></tr>
-              }
-            }
-          </tbody>
-        </table>
-        <div class="row">
-          <button [disabled]="offset === 0" (click)="page(-1)">← Précédent</button>
-          <span class="muted">{{ offset + 1 }}–{{ offset + leads().length }} sur {{ pageTotal() }}</span>
-          <button [disabled]="offset + limit >= pageTotal()" (click)="page(1)">Suivant →</button>
+        <div class="section-head">
+          <div><h2>Liste des prospects</h2>
+            @if (l.stats['ai_status'] === 'not_configured') {
+              <p class="muted">Score IA non configuré : le classement utilise les règles seules.</p>
+            }</div>
+          <div class="actions">
+            <button type="button" (click)="export()"><app-icon name="download" />Exporter CSV</button>
+            <button type="button" [disabled]="!l.counts['validated']" (click)="export('validated')"><app-icon name="download" />Exporter les validés</button>
+            <a class="button primary" [routerLink]="['/lists', l.id, 'emails']"><app-icon name="mail" />Emails ({{ l.counts['validated'] ?? 0 }} validés)</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <form class="actions bulk" (ngSubmit)="bulk()">
+            <label for="bulk">Valider tous les prospects à valider dont le score atteint</label>
+            <input id="bulk" name="bulk" type="number" min="0" max="100" required [(ngModel)]="bulkMin" />
+            <button type="submit"><app-icon name="check" />Valider</button>
+          </form>
+          <div class="table-wrap">
+            <table class="table leads">
+              <thead><tr><th>#</th><th>Score</th><th class="start prospect">Prospect</th><th>Lieu</th><th>Email</th><th>Téléphone</th>
+                <th class="start">Source</th><th>Statut</th><th>Actions</th></tr></thead>
+              <tbody>
+                @for (lead of leads(); track lead.id) {
+                  <tr [class.open]="open() === lead.id">
+                    <td>{{ lead.rank }}</td>
+                    <td><span class="score" [style.--v]="lead.score">{{ lead.score }}</span>
+                      @if (lead.ai_score !== null) { <br /><small>IA {{ lead.ai_score }}</small> }</td>
+                    <td class="start"><b dir="auto">{{ lead.company.name }}</b><br /><small>{{ labels.category(lead.company.category) }}</small></td>
+                    <td dir="auto">{{ lead.company.locality || (lead.company.governorate_code ? labels.governorate(lead.company.governorate_code) : '---') }}</td>
+                    <td class="email">{{ best(lead.contacts, 'email')?.value ?? '---' }}</td>
+                    <td class="nowrap">{{ best(lead.contacts, 'phone')?.value ?? '---' }}</td>
+                    <td class="start"><span class="sources">
+                      @for (s of leadSources(lead); track s.key) {
+                        <span class="source" [class]="s.key"><app-icon [name]="s.icon" />{{ s.label }}</span>
+                      } @empty { --- }</span></td>
+                    <td><span class="pill" [class]="lead.status">{{ leadStatus[lead.status] }}</span></td>
+                    <td><div class="actions">
+                      <button type="button" class="act ok" [class.on]="lead.status === 'validated'" [attr.aria-pressed]="lead.status === 'validated'"
+                        title="Valider" [attr.aria-label]="'Valider ' + lead.company.name" (click)="setStatus(lead, 'validated')"><app-icon name="check" /></button>
+                      <button type="button" class="act ko" [class.on]="lead.status === 'rejected'" [attr.aria-pressed]="lead.status === 'rejected'"
+                        title="Rejeter" [attr.aria-label]="'Rejeter ' + lead.company.name" (click)="setStatus(lead, 'rejected')"><app-icon name="close" /></button>
+                      <button type="button" class="act" title="Détails" [attr.aria-label]="'Détails de ' + lead.company.name"
+                        [attr.aria-expanded]="open() === lead.id" (click)="toggle(lead.id)"><app-icon [name]="open() === lead.id ? 'down' : 'right'" /></button>
+                    </div></td>
+                  </tr>
+                  @if (open() === lead.id) {
+                    <tr class="detail"><td colspan="9">
+                      <div class="cols">
+                        <div>
+                          <h4>Pourquoi ce score</h4>
+                          <ul>@for (r of lead.breakdown.reasons ?? []; track r) { <li>{{ labels.reason(r) }}</li> }</ul>
+                          @if (lead.ai_reason) { <p class="after"><b>Avis de l'IA :</b> {{ lead.ai_reason }}</p> }
+                          <table class="contacts after">
+                            @for (c of comps(lead); track c.label) { <tr><td>{{ c.label }}</td><td>{{ c.value | percent }}</td></tr> }
+                            <tr><td>Score des règles</td><td>{{ lead.rule_score }}/100</td></tr>
+                          </table>
+                        </div>
+                        <div>
+                          <h4>Coordonnées et provenance</h4>
+                          <table class="contacts">
+                            @for (c of lead.contacts; track c.kind + c.value) {
+                              <tr><td>{{ kinds[c.kind] ?? c.kind }}</td>
+                                <td>{{ c.value }} @if (c.label) { <small>({{ contactLabels[c.label] ?? c.label }})</small> }</td>
+                                <td class="nowrap">{{ c.confidence }} %</td><td><small>{{ sources(c) }}</small></td></tr>
+                            } @empty { <tr><td>Aucune coordonnée trouvée</td></tr> }
+                          </table>
+                          @if (lead.company.address) { <p class="after" dir="auto">{{ lead.company.address }}</p> }
+                          <p class="muted after">Fiche issue de : {{ refSources(lead) }}</p>
+                        </div>
+                      </div>
+                    </td></tr>
+                  }
+                } @empty {
+                  <tr><td colspan="9" class="empty">{{ loaded() ? 'Aucune donnée disponible dans le tableau' : 'Chargement…' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-paginator [total]="pageTotal()" [limit]="limit()" [offset]="offset()"
+            (limitChange)="limit.set($event); reload(true)" (offsetChange)="offset.set($event); reload()" />
         </div>
       }
     }
@@ -142,7 +161,18 @@ export class ListDetailPage implements OnInit {
   leads = signal<Lead[]>([]);
   pageTotal = signal(0);
   open = signal<string | null>(null);
-  status = ''; q = ''; bulkMin = 70; limit = 50; offset = 0;
+  loaded = signal(false);
+  limit = signal(25);
+  offset = signal(0);
+  status: LeadStatus | '' = ''; q = ''; minScore = 0; bulkMin = 70;
+
+  labels = inject(Labels);
+  leadStatus = LEAD_STATUS; kinds = CONTACT_KIND; contactLabels = CONTACT_LABEL;
+  leadSources = leadSources;
+  tabs: { status: LeadStatus | ''; label: string }[] = [
+    { status: '', label: 'Tous' }, { status: 'to_validate', label: 'À valider' },
+    { status: 'validated', label: 'Validés' }, { status: 'rejected', label: 'Rejetés' },
+  ];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnInit() {
@@ -153,8 +183,9 @@ export class ListDetailPage implements OnInit {
   running() { const s = this.list()?.status; return s === 'queued' || s === 'running'; }
   stageLabel(s?: string) { return (s && STAGES[s]) || "En file d'attente"; }
   total(l: LeadList) { return Object.values(l.counts).reduce((a, b) => a + b, 0); }
-  comps(l: Lead) { return Object.entries(l.breakdown.components ?? {}); }
-  sources(c: Contact) { return [...new Set(c.provenance.map((p) => p['url'] ?? p['source']))].join(', '); }
+  comps(l: Lead) { return Object.entries(l.breakdown.components ?? {}).map(([k, value]) => ({ label: SCORE_PARTS[k] ?? k, value })); }
+  sourceNames(keys: string[]) { return keys.map((k) => sourceInfo(k).label).join(', '); }
+  sources(c: Contact) { return [...new Set(c.provenance.map((p) => p['url'] ?? sourceInfo(p['source']).label))].join(', '); }
   best(cs: Contact[], kind: string) {
     // Prefer a named business email, then generic, then free-mailbox; then confidence.
     const rank: Record<string, number> = { nominative: 0, mobile: 0, generic: 1, fixed: 1, personal: 2 };
@@ -164,7 +195,7 @@ export class ListDetailPage implements OnInit {
   refSources(l: Lead) {
     const n: Record<string, number> = {};
     for (const r of l.company.source_refs) n[r.source] = (n[r.source] ?? 0) + 1;
-    return Object.entries(n).map(([s, c]) => (c > 1 ? `${s} ×${c}` : s)).join(', ');
+    return Object.entries(n).map(([s, c]) => sourceInfo(s).label + (c > 1 ? ` ×${c}` : '')).join(', ');
   }
   toggle(id: string) { this.open.set(this.open() === id ? null : id); }
 
@@ -177,14 +208,19 @@ export class ListDetailPage implements OnInit {
     });
   }
 
-  reload(reset = false) {
-    if (reset) this.offset = 0;
-    this.api.leads(this.id(), { status: this.status || undefined, q: this.q || undefined,
-                                limit: this.limit, offset: this.offset })
-      .subscribe((p) => { this.leads.set(p.items); this.pageTotal.set(p.total); });
-  }
+  setTab(s: LeadStatus | '') { this.status = s; this.reload(true); }
+  resetFilters() { this.q = ''; this.minScore = 0; this.reload(true); }
 
-  page(d: number) { this.offset = Math.max(0, this.offset + d * this.limit); this.reload(); }
+  reload(reset = false) {
+    if (reset) this.offset.set(0);
+    this.api.leads(this.id(), { status: this.status || undefined, q: this.q || undefined,
+                                min_score: this.minScore || undefined, limit: this.limit(), offset: this.offset() })
+      .subscribe((p) => {
+        // Validating the last rows of a filtered page empties it: go back to the first page.
+        if (!p.items.length && p.total && this.offset()) return this.reload(true);
+        this.leads.set(p.items); this.pageTotal.set(p.total); this.loaded.set(true);
+      });
+  }
 
   setStatus(lead: Lead, s: LeadStatus) {
     this.api.setLeadStatus(lead.id, s).subscribe(() => { this.refreshCounts(); this.reload(); });

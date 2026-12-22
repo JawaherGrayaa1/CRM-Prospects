@@ -1,90 +1,93 @@
 import { Component, inject, input, OnInit, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { SCORE_PARTS, sourceInfo } from '../core/labels';
 import { Governorate, IcpIn, Sector } from '../core/models';
+import { Icon } from '../shared/icon';
+import { PageHead } from '../shared/page-head';
 
 const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 @Component({
   selector: 'app-icp-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, DecimalPipe, Icon, PageHead],
   template: `
-    <div class="page-head">
-      <h1>{{ id() ? 'Modifier le profil' : 'Nouveau profil de client idéal' }}</h1>
-      <a routerLink="/icps">← Retour</a>
-    </div>
-    <form class="card" (ngSubmit)="save(false)">
-      <label>Nom du profil<input name="name" [(ngModel)]="icp.name" required /></label>
-      <label>Description (utilisée par l'IA pour juger la pertinence)
-        <textarea name="desc" rows="3" [(ngModel)]="icp.description"
-          placeholder="Ex. : hôtels 3 à 5 étoiles qui pourraient utiliser notre logiciel de réservation"></textarea>
-      </label>
+    <app-page-head [trail]="[{ label: 'Profils cibles', link: '/icps' }, { label: id() ? 'Modifier le profil' : 'Nouveau profil' }]" />
+    <form (ngSubmit)="save(false)">
+      <div class="section-head"><h2>{{ id() ? 'Modifier le profil' : 'Nouveau profil de client idéal' }}</h2></div>
+      <div class="card stack">
+        <label class="field"><span>Nom du profil *</span><input name="name" [(ngModel)]="icp.name" required /></label>
+        <label class="field"><span>Description</span>
+          <textarea name="desc" rows="3" [(ngModel)]="icp.description" dir="auto"
+            placeholder="Ex. : hôtels 3 à 5 étoiles qui pourraient utiliser notre logiciel de réservation"></textarea>
+          <small>L'IA s'en sert pour juger la pertinence de chaque entreprise.</small></label>
+      </div>
 
-      <fieldset>
-        <legend>Secteurs</legend>
-        <div class="chips">
-          @for (s of sectors(); track s.key) {
-            <label class="check"><input type="checkbox" [checked]="icp.sectors.includes(s.key)"
-              (change)="toggle(icp.sectors, s.key)" />{{ s.label_fr }}</label>
-          }
-        </div>
-      </fieldset>
+      <div class="section-head"><h2 id="sectors">Secteurs</h2></div>
+      <div class="card checks" role="group" aria-labelledby="sectors">
+        @for (s of sectors(); track s.key) {
+          <label class="check"><input type="checkbox" [checked]="icp.sectors.includes(s.key)"
+            (change)="toggle(icp.sectors, s.key)" />{{ s.label_fr }}</label>
+        }
+      </div>
 
-      <fieldset>
-        <legend>Gouvernorats (vide = toute la Tunisie)</legend>
-        <div class="chips">
-          @for (g of governorates(); track g.code) {
-            <label class="check"><input type="checkbox" [checked]="icp.governorates.includes(g.code)"
-              (change)="toggle(icp.governorates, g.code)" />{{ g.name_fr }} <span class="ar">{{ g.name_ar }}</span></label>
-          }
-        </div>
-      </fieldset>
+      <div class="section-head"><div><h2 id="govs">Gouvernorats</h2><p class="muted">Sans sélection, la recherche couvre toute la Tunisie.</p></div></div>
+      <div class="card checks" role="group" aria-labelledby="govs">
+        @for (g of governorates(); track g.code) {
+          <label class="check"><input type="checkbox" [checked]="icp.governorates.includes(g.code)"
+            (change)="toggle(icp.governorates, g.code)" /><span>{{ g.name_fr }} <span class="ar" lang="ar">{{ g.name_ar }}</span></span></label>
+        }
+      </div>
 
-      <div class="cols">
-        <label>Villes / localités (bonus de score, séparées par des virgules)
-          <input name="loc" [(ngModel)]="localities" placeholder="Sousse, Hammam Sousse, حمام سوسة" /></label>
-        <label>Mots-clés dans le nom
+      <div class="section-head"><div><h2>Critères précis</h2><p class="muted">Séparez les valeurs par des virgules.</p></div></div>
+      <div class="card cols">
+        <label class="field"><span>Villes ou localités</span>
+          <input name="loc" [(ngModel)]="localities" placeholder="Sousse, Hammam Sousse, حمام سوسة" />
+          <small>Augmente le score des entreprises situées là.</small></label>
+        <label class="field"><span>Mots-clés dans le nom</span>
           <input name="kw" [(ngModel)]="keywords" placeholder="clinique, hôtel" /></label>
-        <label>Mots exclus
+        <label class="field"><span>Mots exclus</span>
           <input name="xkw" [(ngModel)]="excludes" placeholder="ministère, école primaire" /></label>
-        <label>Catégories exactes (avancé)
+        <label class="field"><span>Catégories exactes (avancé)</span>
           <input name="cat" [(ngModel)]="categories" placeholder="manufacturer, wholesaler" /></label>
       </div>
 
-      <fieldset>
-        <legend>Score</legend>
+      <div class="section-head"><div><h2>Score</h2><p class="muted">Poids de chaque critère dans le classement.</p></div></div>
+      <div class="card">
         <div class="cols">
           @for (w of weightKeys; track w.key) {
-            <label>{{ w.label }} : {{ weights[w.key] }}
-              <input type="range" min="0" max="100" [name]="'w' + w.key" [(ngModel)]="weights[w.key]" /></label>
+            <label class="slider"><span>{{ w.label }} <b>{{ weights[w.key] }}</b></span>
+              <input type="range" min="0" max="100" [style.--v]="weights[w.key]" [name]="'w' + w.key" [(ngModel)]="weights[w.key]" /></label>
           }
         </div>
-        <div class="cols">
-          <label>Score minimum pour figurer dans la liste : {{ icp.min_score }}
-            <input type="range" min="0" max="100" name="min" [(ngModel)]="icp.min_score" /></label>
-          <label class="check"><input type="checkbox" name="rc" [(ngModel)]="icp.require_contact" />
-            Exiger un email, un téléphone ou un site</label>
-          <span>Sources :
-            @for (s of allSources; track s) {
-              <label class="check"><input type="checkbox" [checked]="icp.sources.includes(s)"
-                (change)="toggle(icp.sources, s)" />{{ s }}</label>
+        <div class="cols divided">
+          <label class="slider"><span>Score minimum pour figurer dans la liste <b>{{ icp.min_score }}</b></span>
+            <input type="range" min="0" max="100" name="min" [style.--v]="icp.min_score" [(ngModel)]="icp.min_score" /></label>
+          <div role="group" aria-labelledby="srcs"><h4 id="srcs">Sources</h4>
+            @for (s of allSources; track s.key) {
+              <label class="check"><input type="checkbox" [checked]="icp.sources.includes(s.key)"
+                (change)="toggle(icp.sources, s.key)" />
+                <span class="source" [class]="s.key"><app-icon [name]="s.icon" />{{ s.label }}</span></label>
             }
-          </span>
+          </div>
+          <div><h4>Coordonnées</h4>
+            <label class="check"><input type="checkbox" name="rc" [(ngModel)]="icp.require_contact" />
+              Exiger un email, un téléphone ou un site</label></div>
         </div>
-      </fieldset>
+      </div>
 
       @if (preview(); as p) {
-        <p class="info">Candidats bruts avant dédoublonnage :
-          @for (e of entries(p.candidates_by_source); track e[0]) { <b>{{ e[0] }}</b> {{ e[1] }} · }
-          total {{ p.total_candidates }}</p>
+        <p class="note" role="status"><app-icon name="info" /><span><b>{{ p.total_candidates | number }}</b> candidats avant dédoublonnage
+          (@for (e of entries(p.candidates_by_source); track e[0]; let last = $last) {{{ sourceInfo(e[0]).label }} : {{ e[1] | number }}{{ last ? '' : ', ' }}})</span></p>
       }
-      @if (error()) { <p class="error">{{ error() }}</p> }
-      <div class="row">
-        <button type="button" (click)="doPreview()">Aperçu du volume</button>
+      @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
+      <div class="actions">
+        <button type="button" (click)="doPreview()">Estimer le volume</button>
         <span class="spacer"></span>
         <button type="submit">Enregistrer</button>
-        <button type="button" class="primary" (click)="save(true)">Enregistrer et lancer la recherche</button>
+        <button type="button" class="primary" (click)="save(true)"><app-icon name="play" />Enregistrer et lancer la recherche</button>
       </div>
     </form>
   `,
@@ -97,11 +100,9 @@ export class IcpFormPage implements OnInit {
   governorates = signal<Governorate[]>([]);
   preview = signal<{ candidates_by_source: Record<string, number>; total_candidates: number } | null>(null);
   error = signal('');
-  allSources = ['overture', 'osm'];
-  weightKeys = [
-    { key: 'fit', label: 'Adéquation secteur' }, { key: 'location', label: 'Localisation' },
-    { key: 'contactability', label: 'Joignabilité' }, { key: 'data_quality', label: 'Fiabilité des données' },
-  ];
+  allSources = ['overture', 'osm'].map(sourceInfo);
+  sourceInfo = sourceInfo;
+  weightKeys = Object.entries(SCORE_PARTS).map(([key, label]) => ({ key, label }));
   weights: Record<string, number> = { fit: 35, location: 20, contactability: 30, data_quality: 15 };
   icp: IcpIn = { name: '', description: '', sectors: [], categories: [], governorates: [], localities: [],
                  keywords: [], exclude_keywords: [], sources: ['overture', 'osm'], require_contact: false,

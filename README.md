@@ -13,7 +13,7 @@ decisions behind it.
 
 ```
 backend/    Python 3.12 · FastAPI · SQLAlchemy 2 (async) · Alembic · PostgreSQL 16
-frontend/   Angular 22 (standalone components, signals)
+frontend/   Angular 22 (standalone components, signals), styled after Wind ERP's own screens
 deploy/     Postgres init (roles)
 docs/       architecture and decisions
 ```

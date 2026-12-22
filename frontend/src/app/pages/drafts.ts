@@ -4,7 +4,10 @@ import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { Labels } from '../core/labels';
 import { Draft, DraftBatch, DraftIssue, DraftPage, DraftStatus, Language, LeadList, SenderProfileOut } from '../core/models';
+import { Icon } from '../shared/icon';
+import { PageHead } from '../shared/page-head';
 
 const STATUS: Record<DraftStatus, string> = {
   pending: 'Rédaction…', draft: 'À relire', approved: 'Approuvé', rejected: 'Rejeté', failed: 'Échec',
@@ -22,47 +25,45 @@ const ISSUES: Record<string, string> = {
 
 @Component({
   selector: 'app-drafts',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Icon, PageHead],
   template: `
-    <div class="page-head">
-      <div>
-        <a [routerLink]="['/lists', id()]">← {{ list()?.name ?? 'Liste' }}</a>
-        <h1>Emails</h1>
-        <small class="muted">Aucun email n'est envoyé d'ici : approuver un message le marque prêt pour l'envoi.</small>
-      </div>
-    </div>
+    <app-page-head [trail]="[{ label: 'Listes de prospects', link: '/lists' },
+      { label: list()?.name ?? 'Liste', link: ['/lists', id()] }, { label: 'Emails' }]" />
 
+    <div class="section-head"><div><h2>Rédiger les emails</h2>
+      <p class="muted">Aucun email n'est envoyé d'ici : approuver un message le marque prêt pour l'envoi.</p></div></div>
     @if (profile(); as p) {
       @if (p.missing_fields.length) {
-        <div class="card info">Avant de rédiger, complétez votre
-          <a routerLink="/settings/messaging">profil d'expéditeur</a> (offre, signature, adresse postale).</div>
+        <div class="note"><app-icon name="info" /><span>Avant de rédiger, complétez votre
+          <a routerLink="/settings/messaging">profil d'expéditeur</a> (offre, signature, adresse postale).</span></div>
       } @else {
         <div class="card">
           <div class="cols">
-            <label>Langue
+            <label class="field"><span>Langue</span>
               <select [(ngModel)]="language">
                 <option value="fr">Français</option><option value="en">Anglais</option><option value="ar">Arabe</option>
               </select></label>
             @if (p.ai_provider !== 'none') {
-              <label>Consigne pour l'IA (facultatif)
+              <label class="field"><span>Consigne pour l'IA (facultatif)</span>
                 <input [(ngModel)]="instructions" maxlength="500" dir="auto" placeholder="Ex. : proposer une visite sur place" /></label>
             }
+            <button type="button" class="primary tall" [disabled]="busy() || !validated()" (click)="create()">
+              Rédiger pour les prospects validés ({{ validated() }})</button>
           </div>
           @if (p.ai_provider === 'none') {
-            <p class="muted">IA non configurée : les emails suivent un modèle standard rempli avec votre profil.</p>
+            <p class="muted after">IA non configurée : les emails suivent un modèle standard rempli avec votre profil.</p>
           }
-          <button class="primary" [disabled]="busy() || !validated()" (click)="create()">
-            Rédiger pour les prospects validés ({{ validated() }})</button>
-          @if (batch(); as b) { <p role="status">{{ batchText(b) }}</p> }
+          @if (batch(); as b) { <p class="after" role="status">{{ batchText(b) }}</p> }
         </div>
       }
     }
-    @if (error()) { <div class="card error" role="alert">{{ error() }}</div> }
+    @if (error()) { <div class="note error" role="alert">{{ error() }}</div> }
 
     @if (page()?.items?.length) {
+      <div class="section-head"><h2>Emails rédigés</h2></div>
       <div class="drafts">
         <div>
-          <label>Afficher
+          <label class="field"><span>Afficher</span>
             <select [(ngModel)]="filter" (ngModelChange)="filterChanged()">
               <option value="">Tous ({{ page()!.total }})</option>
               @for (s of statuses; track s) { <option [value]="s">{{ label(s) }} ({{ page()!.counts[s] ?? 0 }})</option> }
@@ -74,7 +75,7 @@ const ISSUES: Record<string, string> = {
                   <small class="muted">Score {{ d.lead_score }}
                     @if (blocked(d)) { <span class="error">· à corriger</span> }
                     @else if (d.issues.length) { <span class="warn">· à vérifier</span> }</small></span>
-                <span class="status" [class]="d.status">{{ label(d.status) }}</span>
+                <span class="pill" [class]="d.status">{{ label(d.status) }}</span>
               </button>
             } @empty { <p class="muted">Aucun email dans cet état.</p> }
           </div>
@@ -82,82 +83,85 @@ const ISSUES: Record<string, string> = {
 
         @if (open(); as d) {
           <div class="card">
-            <div class="row"><h3 dir="auto">{{ d.company_name }}</h3>
-              <span class="status" [class]="d.status">{{ label(d.status) }}</span></div>
+            <div class="section-head"><h3 dir="auto">{{ d.company_name }}</h3>
+              <span class="pill" [class]="d.status">{{ label(d.status) }}</span></div>
 
             @if (d.lead_status !== 'validated') {
-              <p class="error">Ce prospect n'est plus validé : l'email ne peut pas être approuvé.</p>
+              <p class="note error">Ce prospect n'est plus validé : l'email ne peut pas être approuvé.</p>
             }
             @if (d.status === 'pending') {
-              <p><span class="spinner"></span>Rédaction en cours</p>
+              <p class="note" role="status"><span class="spinner"></span>Rédaction en cours</p>
             } @else {
               @if (d.status === 'failed' && d.error !== 'lead_not_validated') {
-                <p class="error">La rédaction a échoué : {{ d.error }}</p>
+                <p class="note error">La rédaction a échoué : {{ d.error }}</p>
               }
               @if (d.issues.length) {
-                <ul class="issues">
+                <ul class="form-section">
                   @for (i of d.issues; track i.code) {
                     <li [class]="i.severity === 'block' ? 'error' : 'warn'">{{ issue(i) }}</li>
                   }
                 </ul>
               }
-              <label>À
-                <select [(ngModel)]="to">
-                  @for (e of d.email_options; track e.value) { <option [value]="e.value">{{ e.value }}</option> }
-                </select></label>
-              <label>Objet<input [(ngModel)]="subject" maxlength="300" dir="auto" /></label>
-              <label>Message<textarea class="body" [(ngModel)]="body" maxlength="8000" dir="auto"></textarea></label>
-              <div class="footer-preview muted" dir="auto">{{ footer(d) }}</div>
-              <div class="row">
-                <button (click)="copy(d)">{{ copied() ? 'Copié' : 'Copier' }}</button>
-                <span class="spacer"></span>
-                @if (dirty(d)) {
-                  <button (click)="select(d)">Annuler les modifications</button>
-                  <button class="primary" [disabled]="busy()" (click)="save(d)">Enregistrer</button>
-                } @else {
-                  <button [disabled]="busy() || d.status === 'rejected'" (click)="review(d, 'rejected')">Rejeter</button>
-                  <button class="primary" [disabled]="busy() || !canApprove(d)" (click)="review(d, 'approved')">Approuver</button>
-                }
+              <div class="stack">
+                <label class="field"><span>À</span>
+                  <select [(ngModel)]="to">
+                    @for (e of d.email_options; track e.value) { <option [value]="e.value">{{ e.value }}</option> }
+                  </select></label>
+                <label class="field"><span>Objet</span><input [(ngModel)]="subject" maxlength="300" dir="auto" /></label>
+                <label class="field"><span>Message</span><textarea class="body" [(ngModel)]="body" maxlength="8000" dir="auto"></textarea></label>
+                <div class="footer-preview muted" dir="auto">{{ footer(d) }}</div>
+                <div class="actions">
+                  <button type="button" class="light" (click)="copy(d)"><app-icon name="copy" />{{ copied() ? 'Copié' : 'Copier' }}</button>
+                  <span class="spacer"></span>
+                  @if (dirty(d)) {
+                    <button type="button" (click)="select(d)">Annuler les modifications</button>
+                    <button type="button" class="primary" [disabled]="busy()" (click)="save(d)">Enregistrer</button>
+                  } @else {
+                    <button type="button" [disabled]="busy() || d.status === 'rejected'" (click)="review(d, 'rejected')">Rejeter</button>
+                    <button type="button" class="primary" [disabled]="busy() || !canApprove(d)" (click)="review(d, 'approved')">Approuver</button>
+                  }
+                </div>
               </div>
             }
 
-            <fieldset>
-              <legend>Réécrire</legend>
+            <div class="divided">
+              <h4>Réécrire</h4>
+              <p class="muted form-section">Remplace le texte ci-dessus.</p>
               <div class="cols">
-                <label>Langue
+                <label class="field"><span>Langue</span>
                   <select [(ngModel)]="redoLanguage">
                     <option value="fr">Français</option><option value="en">Anglais</option><option value="ar">Arabe</option>
                   </select></label>
                 @if (profile()?.ai_provider !== 'none') {
-                  <label>Consigne<input [(ngModel)]="redoInstructions" maxlength="500" dir="auto" placeholder="Ex. : plus court" /></label>
+                  <label class="field"><span>Consigne</span><input [(ngModel)]="redoInstructions" maxlength="500" dir="auto" placeholder="Ex. : plus court" /></label>
                 }
+                <button type="button" class="tall" [disabled]="busy() || d.lead_status !== 'validated'" (click)="redo(d)">Réécrire</button>
               </div>
-              <button [disabled]="busy() || d.lead_status !== 'validated'" (click)="redo(d)">Réécrire</button>
-              <small class="muted"> Remplace le texte ci-dessus.</small>
-            </fieldset>
+            </div>
 
-            <div class="cols">
+            <div class="cols divided">
               <div><h4>Pourquoi ce prospect</h4>
-                <ul>@for (r of d.selection_reasons; track $index) { <li dir="auto">{{ r }}</li> }</ul></div>
+                <ul>@for (r of d.selection_reasons; track $index) { <li dir="auto">{{ labels.reason(r) }}</li> }</ul></div>
               @if (d.facts_used.length) {
                 <div><h4>Faits cités par l'IA</h4>
                   <ul>@for (r of d.facts_used; track $index) { <li dir="auto">{{ r }}</li> }</ul></div>
               }
             </div>
-            <small class="muted">{{ d.origin === 'ai' ? 'Rédigé par ' + d.model : d.origin === 'template' ? 'Modèle standard' : '' }}
+            <p class="muted after"><small>{{ d.origin === 'ai' ? 'Rédigé par ' + d.model : d.origin === 'template' ? 'Modèle standard' : '' }}
               @if (d.edited_by) { · modifié par {{ d.edited_by }} }
-              @if (d.reviewed_by) { · relu par {{ d.reviewed_by }} }</small>
+              @if (d.reviewed_by) { · relu par {{ d.reviewed_by }} }</small></p>
           </div>
         }
       </div>
     } @else if (page() && !profile()?.missing_fields?.length) {
-      <div class="card empty">Aucun email rédigé pour cette liste.</div>
+      <div class="card empty muted">Aucun email rédigé pour cette liste.</div>
     }
   `,
 })
 export class DraftsPage implements OnInit {
   id = input.required<string>();
   private api = inject(ApiService);
+  labels = inject(Labels);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 

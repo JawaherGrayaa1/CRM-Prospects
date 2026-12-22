@@ -2,33 +2,44 @@ import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { LIST_STATUS } from '../core/labels';
 import { LeadList } from '../core/models';
+import { Icon } from '../shared/icon';
+import { PageHead } from '../shared/page-head';
 
 @Component({
   selector: 'app-lists',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, Icon, PageHead],
   template: `
-    <div class="page-head"><h1>Listes de prospects</h1></div>
-    <table class="table">
-      <thead><tr><th>Liste</th><th>Statut</th><th>Prospects</th><th>À valider</th><th>Validés</th><th>Créée</th></tr></thead>
-      <tbody>
-        @for (l of lists(); track l.id) {
-          <tr>
-            <td><a [routerLink]="['/lists', l.id]">{{ l.name }}</a></td>
-            <td><span class="status" [class]="l.status">{{ l.status }}</span></td>
-            <td>{{ l.stats['leads'] ?? '—' }}</td>
-            <td>{{ l.counts['to_validate'] ?? 0 }}</td>
-            <td>{{ l.counts['validated'] ?? 0 }}</td>
-            <td>{{ l.created_at | date: 'short' }}</td>
-          </tr>
-        } @empty {
-          <tr><td colspan="6" class="empty">Aucune liste. Lancez une recherche depuis un profil.</td></tr>
-        }
-      </tbody>
-    </table>
+    <app-page-head [trail]="[{ label: 'Listes de prospects' }]" />
+    <div class="section-head">
+      <h2>Listes de prospects</h2>
+      <a class="button primary" routerLink="/icps"><app-icon name="prospecting" />Lancer une recherche</a>
+    </div>
+    <div class="card"><div class="table-wrap">
+      <table class="table">
+        <thead><tr><th class="start">Liste</th><th>Prospects</th><th>À valider</th><th>Validés</th><th>Date de création</th><th>Statut</th></tr></thead>
+        <tbody>
+          @for (l of lists(); track l.id) {
+            <tr>
+              <td class="start"><a [routerLink]="['/lists', l.id]" dir="auto">{{ l.name }}</a></td>
+              <td>{{ l.stats['leads'] ?? '---' }}</td>
+              <td>{{ l.counts['to_validate'] ?? 0 }}</td>
+              <td>{{ l.counts['validated'] ?? 0 }}</td>
+              <td class="nowrap">{{ l.created_at | date: 'dd-MM-yyyy HH:mm' }}</td>
+              <td><span class="pill" [class]="l.status">{{ statusLabel[l.status] }}</span></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucune liste. Lancez une recherche depuis un profil cible.' : 'Chargement…' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div></div>
   `,
 })
 export class ListsPage {
   lists = signal<LeadList[]>([]);
-  constructor() { inject(ApiService).lists().subscribe((r) => this.lists.set(r)); }
+  loaded = signal(false);
+  statusLabel = LIST_STATUS;
+  constructor() { inject(ApiService).lists().subscribe((r) => { this.lists.set(r); this.loaded.set(true); }); }
 }

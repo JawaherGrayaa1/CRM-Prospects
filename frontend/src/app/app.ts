@@ -1,28 +1,75 @@
-import { Component, inject } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from './core/auth.service';
+import { Icon } from './shared/icon';
+
+const NARROW = '(max-width: 960px)';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
   template: `
     @if (auth.session(); as s) {
-      <header class="topbar">
-        <div class="brand">WIND ERP <span>· Prospection</span></div>
-        <nav>
-          <a routerLink="/icps" routerLinkActive="active">Profils cibles (ICP)</a>
-          <a routerLink="/lists" routerLinkActive="active">Listes de prospects</a>
-          <a routerLink="/settings/messaging" routerLinkActive="active">Profil d'expéditeur</a>
-        </nav>
-        <div class="who">{{ s.tenantName }} · {{ s.email }}
-          <button class="link" (click)="logout()">Déconnexion</button></div>
-      </header>
+      <div class="shell" [class.nav-closed]="!navOpen()">
+        <aside class="sidebar" id="sidebar" [attr.inert]="navOpen() ? null : ''">
+          <a class="logo" routerLink="/"><img src="wind-erp-logo.png" width="118" height="48" alt="Wind ERP" /></a>
+          <div class="account">
+            <span class="avatar big" aria-hidden="true">{{ initials() }}</span>
+            <b dir="auto">{{ s.tenantName }}</b>
+            <span>{{ s.email }}</span>
+          </div>
+          <nav aria-label="Menu">
+            <button type="button" class="group" [attr.aria-expanded]="groupOpen()" (click)="groupOpen.set(!groupOpen())">
+              <app-icon name="prospecting" /><span>Prospection</span>
+              <app-icon class="chevron" [name]="groupOpen() ? 'down' : 'right'" />
+            </button>
+            @if (groupOpen()) {
+              <a routerLink="/icps" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="target" />Profils cibles</a>
+              <a routerLink="/lists" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="list" />Listes de prospects</a>
+              <a routerLink="/settings/messaging" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="sender" />Profil d'expéditeur</a>
+            }
+          </nav>
+        </aside>
+        <div class="scrim" (click)="navOpen.set(false)"></div>
+        <div class="content">
+          <header class="topbar">
+            <button type="button" class="plain" aria-label="Afficher ou masquer le menu" aria-controls="sidebar"
+              [attr.aria-expanded]="navOpen()" (click)="navOpen.set(!navOpen())"><app-icon name="menu" /></button>
+            <span class="spacer"></span>
+            <button type="button" class="plain" aria-label="Plein écran" title="Plein écran" (click)="fullscreen()"><app-icon name="expand" /></button>
+            <span class="tenant" dir="auto">{{ s.tenantName }}</span>
+            <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+            <button type="button" class="plain" aria-label="Déconnexion" title="Déconnexion" (click)="logout()"><app-icon name="logout" /></button>
+          </header>
+          <main><router-outlet /></main>
+        </div>
+      </div>
+    } @else {
+      <router-outlet />
     }
-    <main><router-outlet /></main>
   `,
 })
 export class App {
   auth = inject(AuthService);
   private router = inject(Router);
+  private document = inject(DOCUMENT);
+  private narrow = matchMedia(NARROW);
+  navOpen = signal(!this.narrow.matches);
+  groupOpen = signal(true);
+  initials = computed(() => (this.auth.session()?.tenantName ?? '').split(/\s+/).filter(Boolean)
+    .slice(0, 2).map((w) => [...w][0].toUpperCase()).join(''));
+
+  constructor() {
+    this.narrow.addEventListener('change', (e) => this.navOpen.set(!e.matches));
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd))
+      .subscribe(() => { if (this.narrow.matches) this.navOpen.set(false); });
+  }
+
+  fullscreen() {
+    if (this.document.fullscreenElement) this.document.exitFullscreen();
+    else this.document.documentElement.requestFullscreen();
+  }
   logout() { this.auth.logout(); this.router.navigate(['/login']); }
 }
