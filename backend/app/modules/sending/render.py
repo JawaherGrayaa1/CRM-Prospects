@@ -35,7 +35,7 @@ class _Policy(EmailPolicy):
 class Rendered:
     subject: str
     text: str
-    html: str  # shows the logo from the src given to render()
+    html: str
 
 
 def _linkify(text: str, color: str) -> str:
@@ -98,10 +98,8 @@ def render(
     subject: str,
     body: str,
     language: str,
-    profile: SenderProfile,
     footer: dict,
-    logo: Logo | None,
-    logo_src: str,
+    signature: str,
     unsubscribe_url: str,
 ) -> Rendered:
     rtl = language == "ar"
@@ -129,7 +127,7 @@ def render(
         '<meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>'
         f'<body style="margin:0;padding:16px;background:#ffffff;{FONT};font-size:14px;'
         f'line-height:1.6;color:#222222"><div style="max-width:640px">{paragraphs}'
-        f"{signature_html(profile, logo, logo_src, rtl)}"
+        f"{signature}"
         '<div style="margin-top:24px;padding-top:12px;border-top:1px solid #eeeeee;'
         'font-size:11px;line-height:1.5;color:#767676">'
         f"{escape(identity)}<br>{escape(footer['source_notice'])}<br>"
@@ -139,9 +137,9 @@ def render(
     return Rendered(" ".join(subject.split()), text, html)
 
 
-def data_uri(logo: Logo | None) -> str:
+def data_uri(png: bytes) -> str:
     """For on-screen previews only: Gmail and Outlook do not show data: images."""
-    return "data:image/png;base64," + base64.b64encode(logo.png).decode() if logo else ""
+    return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
 def new_cid(domain: str) -> str:
@@ -153,13 +151,13 @@ def build_message(
     *,
     sender: tuple[str, str],
     to: str,
-    logo: Logo | None,
-    cid: str,
+    images: list[tuple[str, bytes]],
     unsubscribe_url: str,
     now,
 ) -> EmailMessage:
-    """The logo travels inside the message (cid:), so it shows without the reader having to
-    allow remote images and no file has to be hosted."""
+    """`images` are the signature's pictures with their Content-ID. They travel inside the
+    message, so they show without the reader having to allow remote images and no file has
+    to be hosted."""
     name, address = sender
     msg = EmailMessage(policy=_Policy())
     msg["From"] = formataddr((name, address))
@@ -172,8 +170,8 @@ def build_message(
     msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     msg.set_content(r.text)
     msg.add_alternative(r.html, subtype="html")
-    if logo:
+    for i, (cid, png) in enumerate(images, 1):
         msg.get_payload()[1].add_related(
-            logo.png, "image", "png", cid=cid, filename="logo.png", disposition="inline"
+            png, "image", "png", cid=cid, filename=f"image{i}.png", disposition="inline"
         )
     return msg

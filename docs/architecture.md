@@ -173,8 +173,10 @@ job without using up an attempt. The row is committed as `sending` before connec
 worker dies or the connection drops while the message is handed over, it becomes `unknown`
 and is never sent again, because a lost email is better than a double one. A partial unique
 index allows one first email per company, whatever the code does. The email is the approved
-plain text plus a small HTML version; every piece of text is escaped and clients cannot
-supply HTML. The logo is decoded, redrawn as PNG and embedded in the message (`cid:`): Gmail
+plain text plus a small HTML version; every piece of text is escaped. The one
+exception is a signature uploaded as an HTML file: `html_signature.py` reduces it once, at
+upload, to an allowlist of tags, attributes and styles (nh3), so nothing active, no remote
+style and nothing able to cover the legal footer is ever stored. The logo is decoded, redrawn as PNG and embedded in the message (`cid:`): Gmail
 and Outlook do not show `data:` images, and a hosted one would be hidden until the reader
 allows it. Mailbox passwords are encrypted, never returned, and must be typed again when the
 server changes. SMTP hosts must be public addresses on port 465 or 587. Unsubscribe links are

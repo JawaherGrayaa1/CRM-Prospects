@@ -1,6 +1,7 @@
 """Sending through a real (local) SMTP server: what leaves, to whom, and above all what
 must not leave."""
 
+import base64
 import email
 import io
 import re
@@ -19,7 +20,7 @@ from app.core.config import get_settings
 from app.core.db import tenant_session
 from app.models import Mailbox
 from app.modules.drafting.profile import SenderProfile
-from app.modules.sending import exclusions, render, secrets, service, smtp
+from app.modules.sending import exclusions, html_signature, render, secrets, service, smtp
 from app.modules.sending import logo as logos
 from app.worker import Worker
 from tests.conftest import login
@@ -464,3 +465,117 @@ def test_signature_text_is_never_html():
     for bad in ('javascript:alert("x")', 'https://a.tn/" onclick="x'):
         with pytest.raises(ValueError):
             SenderProfile(website=bad)
+
+
+# ------------------------------------------------------------- signature as an HTML file
+def _thunderbird(img=""):
+    """Laid out like a signature saved from Thunderbird."""
+    logo = base64.b64encode(_png(389, 131)).decode()
+    return f"""<!DOCTYPE html><html><head><title>secret title</title></head><body><p><br></p>
+    <div class="moz-signature">-- <br><table style="color: rgb(51, 51, 51); position: fixed"
+    width="797"><tbody><tr><td style="padding-right: 15px"><a href="http://www.wind-erp.com">
+    <img src="data:image/png;filename=l.png;base64,{logo}" width="165" height="56"></a>
+    <img style="display:block">{img}</td><td style="border-left: 1px solid #ddd">
+    <div style="font-weight: bold">Jawaher G\u00e9</div><div>Tel: +216 1</div>
+    <div><a href="mailto:emailhere">Email:&nbsp;j@wind.tn</a></div></td></tr></tbody></table>
+    </div></body></html>""".encode()
+
+
+def test_html_signature_is_kept_and_tidied():
+    out = html_signature.process(_thunderbird())
+    assert len(out.images) == 1 and out.warnings == []
+    assert out.html.count("<img") == 1 and 'src="cid:sig0"' in out.html
+    assert 'width="165"' in out.html and "border-left:1px solid #ddd" in out.html.replace(": ", ":")
+    assert 'href="mailto:j@wind.tn"' in out.html  # the dummy address is repaired
+    assert "position" not in out.html and "secret" not in out.html and "--" not in out.html
+    assert out.plain == "Jawaher G\u00e9\nTel: +216 1\nEmail: j@wind.tn"
+    cp1252 = "<p>Soci\u00e9t\u00e9</p>".encode("cp1252")
+    assert html_signature.process(cp1252).plain == "Soci\u00e9t\u00e9"
+
+
+@pytest.mark.parametrize(
+    "evil",
+    [
+        "<script>alert(1)</script>",
+        "<img src=x onerror=alert(1)>",
+        "<svg onload=alert(1)><a href='javascript:alert(1)'>x</a></svg>",
+        "<a href='java&#10;script:alert(1)'>x</a>",
+        "<a href='data:text/html,<script>alert(1)</script>'>x</a>",
+        "<iframe src='https://evil.example'></iframe><form action='//evil.example'><input></form>",
+        "<style>*{display:none}</style><link rel=stylesheet href='//evil.example'>",
+        "<div style='background-color:u\\72l(//evil.example)'>x</div>",
+        "<div style='background:url(//evil.example)'>x</div>",
+        "<div style='margin-bottom:-900px;position:absolute'>x</div>",
+        "<img alt='><script>alert(1)</script>'>",
+        "<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>",
+        "</div></body><meta http-equiv=refresh content='0;url=//evil.example'>",
+        "<img src='data:image/svg+xml,<svg onload=alert(1)>'>",
+    ],
+)
+def test_html_signature_drops_anything_active(evil):
+    html = html_signature.process(f"<p>Moi</p>{evil}".encode()).html.lower()
+    tags = " ".join(re.findall(r"<[^>]*>", html))
+    for bad in (
+        "script", "onerror", "onload", "javascript", "evil", "url(", "-900", "position",
+        "<style", "<svg", "<form", "<meta", "data:",
+    ):  # fmt: skip
+        assert bad not in tags, html
+    assert html.count("<div") == html.count("</div>")
+    assert "moi" in html
+
+
+def test_html_signature_images_and_bad_files():
+    def warnings(src):
+        return html_signature.process(f'<p>Moi</p><img src="{src}">'.encode()).warnings
+
+    assert warnings("signature_files/image001.png") == ["image_missing"]
+    assert warnings("file:///C:/logo.png") == ["image_missing"]
+    assert warnings("https://a.tn/logo.png") == ["image_remote"]
+    assert warnings("data:image/png;base64,AAAA") == ["image_unreadable"]
+    for data, code in {
+        b"just text": "not_html",
+        _png(): "not_html",
+        b"<p> <br></p>": "empty",
+        b"<p>" + b"mot " * 400 + b"</p>": "too_long",
+    }.items():
+        with pytest.raises(html_signature.SignatureError, match=code):
+            html_signature.process(data)
+
+
+async def test_html_signature_replaces_logo_and_text(client, monkeypatch, inbox):
+    auth, _, drafts = await _ready(client, monkeypatch, inbox, "send-html-signature")
+    h, url = auth["headers"], "/api/v1/settings/signature-file"
+    await client.put("/api/v1/settings/logo", content=_png(), headers=h)
+    r = await client.put(url, content=_thunderbird(), headers=h)
+    assert r.status_code == 200 and r.json() == {"active": True, "warnings": []}, r.text
+
+    # the typed signature is no longer required, but is kept
+    profile = await _get(client, auth, "/settings/messaging")
+    assert profile["signature"] == PROFILE["signature"]
+    r = await client.put("/api/v1/settings/messaging", json=PROFILE | {"signature": ""}, headers=h)
+    assert r.json()["missing_fields"] == [] and "wind.tn" in r.json()["html_signature_text"]
+
+    d = drafts[0]
+    r = await _post(client, auth, f"/drafts/{d['id']}/test-send", version=d["version"])
+    assert r.status_code == 200, r.text
+    [(rcpt, msg)] = inbox.received
+    html = msg.get_body(("html",)).get_content()
+    plain = msg.get_body(("plain",)).get_content()
+    [image] = [p for p in msg.walk() if p.get_content_type() == "image/png"]
+    assert rcpt == [ME] and html.count(f'src="cid:{image["Content-ID"][1:-1]}"') == 1
+    assert "Tel: +216 1" in html and "Tel: +216 1" in plain
+    assert "Amine" not in html + plain and "cid:sig0" not in html
+    assert html.index("Tel:") < html.index("Se d\u00e9sinscrire")  # the legal footer stays
+    assert "data:image/png" in (await _get(client, auth, f"/drafts/{d['id']}/preview"))["html"]
+
+    sdr = await login(client, "send-html-signature", roles=("sdr",))
+    r = await client.put(url, content=b"<p>x</p>", headers=sdr["headers"])
+    assert r.status_code == 403
+    other = await login(client, "send-other")
+    assert (await _get(client, other, "/settings/signature-file"))["active"] is False
+    assert (await client.put(url, content=b"\x00\x01", headers=h)).status_code == 422
+
+    await client.delete(url, headers=h)  # a client cannot fake a file it did not upload
+    body = PROFILE | {"signature": "", "html_signature_text": "x"}
+    r = await client.put("/api/v1/settings/messaging", json=body, headers=h)
+    assert r.json()["missing_fields"] == ["signature"]

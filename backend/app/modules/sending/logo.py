@@ -27,7 +27,7 @@ class Logo:
     height: int
 
 
-def process(data: bytes) -> Logo:
+def _open(data: bytes) -> Image.Image:
     if len(data) > MAX_UPLOAD_BYTES:
         raise LogoError("too_large")
     try:
@@ -36,15 +36,31 @@ def process(data: bytes) -> Logo:
             img = Image.open(io.BytesIO(data), formats=FORMATS)
             if img.width * img.height > MAX_PIXELS:
                 raise LogoError("too_large")
-            img = img.convert("RGBA")
+            return img.convert("RGBA")
     except LogoError:
         raise
     except Exception as e:  # Pillow raises many types on broken files
         raise LogoError("not_an_image") from e
+
+
+def _png(img: Image.Image) -> bytes:
+    out = io.BytesIO()
+    img.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def process(data: bytes) -> Logo:
+    img = _open(data)
     if box := img.getchannel("A").getbbox():  # drop empty margins
         img = img.crop(box)
     img.thumbnail((MAX_WIDTH * 2, MAX_HEIGHT * 2), Image.Resampling.LANCZOS)
     scale = min(MAX_WIDTH / img.width, MAX_HEIGHT / img.height, 1)
-    out = io.BytesIO()
-    img.save(out, "PNG", optimize=True)
-    return Logo(out.getvalue(), max(1, round(img.width * scale)), max(1, round(img.height * scale)))
+    return Logo(_png(img), max(1, round(img.width * scale)), max(1, round(img.height * scale)))
+
+
+def to_png(data: bytes, max_size: tuple[int, int]) -> tuple[bytes, int]:
+    """A picture of an HTML signature, uncropped, and its original width."""
+    img = _open(data)
+    width = img.width
+    img.thumbnail(max_size, Image.Resampling.LANCZOS)
+    return _png(img), width

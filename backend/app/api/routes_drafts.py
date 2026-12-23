@@ -25,7 +25,12 @@ from app.core.config import get_settings
 from app.core.security import CurrentPrincipal, Manager, Principal, Writer
 from app.models import AuditLog, Company, ContactPoint, EmailDraft, Lead, LeadList
 from app.modules.drafting import guardrails
-from app.modules.drafting.profile import SenderProfile, load_profile, save_profile
+from app.modules.drafting.profile import (
+    SenderProfile,
+    load_profile,
+    save_profile,
+    with_html_signature,
+)
 from app.modules.drafting.review import draft_issues, emails_by_company
 from app.modules.drafting.service import enqueue_draft
 from app.modules.drafting.writer import footer
@@ -65,7 +70,7 @@ async def get_messaging(db: TenantDB, _: CurrentPrincipal):
 async def put_messaging(body: SenderProfile, db: TenantDB, p: Manager):
     await save_profile(db, body)
     db.add(AuditLog(actor=p.user_id, action="messaging.updated", entity="tenant"))
-    return _profile_out(body)
+    return _profile_out(await with_html_signature(db, body))
 
 
 # -------------------------------------------------------------------------- drafts

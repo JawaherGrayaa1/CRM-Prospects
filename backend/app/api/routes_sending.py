@@ -1,6 +1,7 @@
 """Mailbox, logo, exclusion list, test and real sending, unsubscribe page
 (EF-02 to 05, EF-50, EF-58, §9.2)."""
 
+import asyncio
 from datetime import UTC, datetime
 from html import escape
 from uuid import UUID
@@ -23,16 +24,26 @@ from app.api.schemas import (
     PauseIn,
     SendBatchOut,
     SendingOut,
+    SignatureFileOut,
     TestSendOut,
 )
 from app.core.config import get_settings
 from app.core.db import tenant_session
 from app.core.security import CurrentPrincipal, Manager, Writer
-from app.models import AuditLog, EmailDraft, EmailExclusion, EmailSend, Lead, Mailbox, SenderLogo
+from app.models import (
+    AuditLog,
+    EmailDraft,
+    EmailExclusion,
+    EmailSend,
+    HtmlSignatureRow,
+    Lead,
+    Mailbox,
+    SenderLogo,
+)
 from app.modules.drafting import guardrails
 from app.modules.drafting.profile import SenderProfile, load_profile
 from app.modules.drafting.review import draft_issues, emails_by_company
-from app.modules.sending import exclusions, render, secrets, service, smtp
+from app.modules.sending import exclusions, html_signature, render, secrets, service, smtp
 from app.modules.sending import logo as logos
 
 router = APIRouter(tags=["email-sending"])
@@ -42,11 +53,20 @@ def _conflict(code: str, detail: str = "") -> HTTPException:
     return HTTPException(status.HTTP_409_CONFLICT, {"code": code, "detail": detail})
 
 
+async def _file(request: Request, max_bytes: int) -> bytes:
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > max_bytes:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, {"code": "too_large"})
+    return bytes(data)
+
+
 # ---------------------------------------------------------------------------- logo
 def _logo_out(logo: logos.Logo | None) -> LogoOut:
     if logo is None:
         return LogoOut()
-    return LogoOut(data_url=render.data_uri(logo), width=logo.width, height=logo.height)
+    return LogoOut(data_url=render.data_uri(logo.png), width=logo.width, height=logo.height)
 
 
 @router.get("/settings/logo", response_model=LogoOut)
@@ -57,13 +77,9 @@ async def get_logo(db: TenantDB, _: CurrentPrincipal):
 @router.put("/settings/logo", response_model=LogoOut)
 async def put_logo(request: Request, db: TenantDB, p: Manager):
     """The raw image file as the request body."""
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > logos.MAX_UPLOAD_BYTES:
-            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, {"code": "too_large"})
+    data = await _file(request, logos.MAX_UPLOAD_BYTES)
     try:
-        logo = logos.process(bytes(data))
+        logo = logos.process(data)
     except logos.LogoError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": str(e)}) from e
     await db.execute(delete(SenderLogo))
@@ -78,13 +94,44 @@ async def delete_logo(db: TenantDB, p: Manager):
     db.add(AuditLog(actor=p.user_id, action="logo.deleted", entity="tenant"))
 
 
+# ------------------------------------------------------- signature as an HTML file
+@router.get("/settings/signature-file", response_model=SignatureFileOut)
+async def get_signature_file(db: TenantDB, _: CurrentPrincipal):
+    found = await service.load_html_signature(db)
+    return SignatureFileOut(active=found is not None, warnings=found.warnings if found else [])
+
+
+@router.put("/settings/signature-file", response_model=SignatureFileOut)
+async def put_signature_file(request: Request, db: TenantDB, p: Manager):
+    """The raw HTML file as the request body. Cleaned first: only the result is stored. It
+    replaces the logo and typed signature, which are kept for when the file is removed."""
+    data = await _file(request, html_signature.MAX_UPLOAD_BYTES)
+    try:
+        # Off the event loop: parsing and redrawing pictures can take a moment.
+        found = await asyncio.to_thread(html_signature.process, data)
+    except html_signature.SignatureError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": str(e)}) from e
+    await db.execute(delete(HtmlSignatureRow))
+    db.add(
+        HtmlSignatureRow(
+            html=found.html, plain=found.plain, images=found.images, warnings=found.warnings
+        )
+    )
+    db.add(AuditLog(actor=p.user_id, action="signature_file.updated", entity="tenant"))
+    return SignatureFileOut(active=True, warnings=found.warnings)
+
+
+@router.delete("/settings/signature-file", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_signature_file(db: TenantDB, p: Manager):
+    await db.execute(delete(HtmlSignatureRow))
+    db.add(AuditLog(actor=p.user_id, action="signature_file.deleted", entity="tenant"))
+
+
 @router.post("/settings/messaging/preview", response_model=HtmlOut)
 async def preview_signature(body: SenderProfile, db: TenantDB, _: CurrentPrincipal):
     """The signature as it will look, for a profile that is not saved yet."""
-    logo = await service.load_logo(db)
-    return HtmlOut(
-        html=render.signature_html(body, logo, render.data_uri(logo), body.default_language == "ar")
-    )
+    html, _images = await service.signature(db, body, rtl=body.default_language == "ar")
+    return HtmlOut(html=html)
 
 
 # ------------------------------------------------------------------------- mailbox

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Tenant
+from app.models import HtmlSignatureRow, Tenant
 
 Language = Literal["fr", "en", "ar"]
 Tone = Literal["professional", "friendly", "direct"]
@@ -36,6 +36,10 @@ class SenderProfile(BaseModel):
     forbidden_words: list[str] = Field(default_factory=list, max_length=50)
     max_words: int = Field(default=150, ge=50, le=400)
 
+    # Text of the signature uploaded as an HTML file, which then replaces `signature` and the
+    # logo. Read from its own table: never stored here, and ignored when a client sends it.
+    html_signature_text: str | None = None
+
     @field_validator("forbidden_words")
     @classmethod
     def _clean(cls, v: list[str]) -> list[str]:
@@ -51,19 +55,30 @@ class SenderProfile(BaseModel):
         return v
 
     def missing(self) -> list[str]:
-        return [f for f in REQUIRED if not getattr(self, f)]
+        given = {"signature"} if self.html_signature_text is not None else set()
+        return [f for f in REQUIRED if f not in given and not getattr(self, f)]
+
+    def signature_text(self) -> str:
+        return self.signature if self.html_signature_text is None else self.html_signature_text
 
 
 async def load_profile(s: AsyncSession) -> SenderProfile:
     # RLS shows the current tenant's row only.
     settings = (await s.execute(select(Tenant.settings))).scalar_one()
-    return SenderProfile.model_validate(settings.get(SETTINGS_KEY) or {})
+    profile = SenderProfile.model_validate(settings.get(SETTINGS_KEY) or {})
+    return await with_html_signature(s, profile)
+
+
+async def with_html_signature(s: AsyncSession, profile: SenderProfile) -> SenderProfile:
+    text = (await s.execute(select(HtmlSignatureRow.plain))).scalar_one_or_none()
+    return profile.model_copy(update={"html_signature_text": text})
 
 
 async def save_profile(s: AsyncSession, profile: SenderProfile) -> None:
+    stored = profile.model_dump(exclude={"html_signature_text"})
     # `||` replaces this key only, so other settings are never overwritten.
     await s.execute(
         update(Tenant)
         .where(Tenant.id == func.current_tenant())
-        .values(settings=Tenant.settings.op("||")({SETTINGS_KEY: profile.model_dump()}))
+        .values(settings=Tenant.settings.op("||")({SETTINGS_KEY: stored}))
     )

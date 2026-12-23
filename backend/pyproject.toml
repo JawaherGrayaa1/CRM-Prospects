@@ -27,6 +27,7 @@ dependencies = [
   "cryptography>=44",
   "pillow>=11",
   "tzdata>=2025.1",
+  "nh3>=0.2.21",
 ]
 
 [dependency-groups]

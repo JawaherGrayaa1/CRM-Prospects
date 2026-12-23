@@ -199,6 +199,16 @@ class SenderLogo(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class HtmlSignatureRow(Base):
+    __tablename__ = "html_signatures"
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, primary_key=True, **_tenant)
+    html: Mapped[str] = mapped_column(Text)
+    plain: Mapped[str] = mapped_column(Text)
+    images: Mapped[list[bytes]] = mapped_column(ARRAY(LargeBinary), default=list)
+    warnings: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Mailbox(Base):
     __tablename__ = "mailboxes"
     tenant_id: Mapped[UUID] = mapped_column(PGUUID, primary_key=True, **_tenant)
