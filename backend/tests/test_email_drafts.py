@@ -318,3 +318,29 @@ async def test_drafts_through_both_real_adapters(kind):
         assert seen["path"].endswith("/api/chat")
         assert seen["body"]["format"]["required"] == ["subject", "body", "facts_used"]
     assert get_settings().draft_llm_timeout_s > get_settings().llm_timeout_s
+
+
+async def test_drafts_are_committed_before_the_response_is_sent(client):
+    """The page reloads the drafts as soon as the request is answered: they must be there."""
+    auth, list_id = await _validated_list(client, "drafts-commit")
+    app = client._transport.app
+    seen = []
+
+    async def spy(scope, receive, send):
+        async def spy_send(message):
+            if message["type"] == "http.response.start":
+                async with tenant_session(uuid.UUID(auth["tenant_id"])) as s:
+                    seen.append(
+                        (await s.execute(text("SELECT count(*) FROM email_drafts"))).scalar()
+                    )
+            await send(message)
+
+        await app(scope, receive, spy_send)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=spy), base_url="http://t"
+    ) as spied:
+        r = await _start(spied, auth, list_id)
+    assert r.json()["queued"] == 3
+    assert seen == [3]
+    await _run_jobs()  # leave no queued job for the other tests
