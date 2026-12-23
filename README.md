@@ -109,6 +109,8 @@ public facts and website. With `none` a standard template is filled in instead.
 To receive a test:
 
 1. **Profil d'expéditeur**: write the signature and add your logo. Each partner has its own.
+   Or upload a ready-made signature as an `.html` file: it is cleaned (no scripts, forms or
+   external styles) and its embedded pictures are kept.
 2. **Boîte d'envoi**: connect the mailbox (Gmail needs an app password) and enter your test
    address. The connection is checked before it is saved.
 3. Open an email and click **M'envoyer un test**.
@@ -185,6 +187,7 @@ All settings are environment variables prefixed `WP_` (see
 | `PATCH /drafts/{id}` | edit subject, body or recipient |
 | `POST /drafts/{id}/regenerate`, `/review` | write again; approve or reject |
 | `GET/PUT/DELETE /settings/logo` | signature logo |
+| `GET/PUT/DELETE /settings/signature-file` | signature uploaded as an HTML file, instead of logo and text |
 | `GET /settings/sending`, `PUT/DELETE /settings/mailbox`, `POST /settings/sending/pause` | sending mode, mailbox, emergency stop |
 | `GET/POST /settings/exclusions`, `DELETE /settings/exclusions/{id}` | who is never written to |
 | `GET /drafts/{id}/preview`, `POST /drafts/{id}/test-send` | the email as received; send it to the test address |

@@ -209,7 +209,7 @@ def footer(profile: SenderProfile, language: str, provenance: list[dict]) -> dic
     )
     notice = profile.source_notice or _SOURCE_NOTICE[language]
     return {
-        "signature": profile.signature,
+        "signature": profile.signature_text(),
         "company": profile.company_name,
         "postal_address": profile.postal_address,
         "source_notice": notice.replace("{sources}", ", ".join(s for s in sources if s)),

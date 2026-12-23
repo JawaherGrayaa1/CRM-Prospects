@@ -67,6 +67,7 @@ export interface DraftBatch {
 }
 
 export interface Logo { data_url: string | null; width: number | null; height: number | null; }
+export interface SignatureFile { active: boolean; warnings: string[]; }
 export interface MailboxIn {
   email: string; from_name: string; host: string; port: number; security: 'ssl' | 'starttls' | 'none'; username: string;
   test_recipient: string | null; daily_limit: number; timezone: string; hour_start: number; hour_end: number;

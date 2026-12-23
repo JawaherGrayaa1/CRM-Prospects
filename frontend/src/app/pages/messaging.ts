@@ -2,10 +2,23 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
 import { errorMessage } from '../core/errors';
-import { Logo, SenderProfile, SenderProfileOut } from '../core/models';
+import { Logo, SenderProfile, SenderProfileOut, SignatureFile } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { EmailFrame } from '../shared/email-frame';
 import { PageHead } from '../shared/page-head';
+
+const WARNINGS: Record<string, string> = {
+  image_missing: "Une image n'est pas dans le fichier, elle a été retirée. Exportez la signature avec ses images intégrées, ou utilisez le logo et le texte.",
+  image_remote: "Une image est hébergée sur un site : beaucoup de messageries la cachent tant que le lecteur ne l'accepte pas.",
+  image_unreadable: "Une image du fichier n'a pas pu être lue, elle a été retirée.",
+};
+const FILE_ERRORS: Record<string, string> = {
+  not_html: "Ce fichier n'est pas une page HTML (.html).",
+  empty: 'Aucun texte ni image utilisable dans ce fichier.',
+  too_long: 'Cette signature est trop longue : 1 000 caractères au plus.',
+  images_too_heavy: 'Les images de cette signature sont trop lourdes : 1 Mo au plus.',
+};
+const MANAGER_ONLY = 'Seul un manager ou un admin peut changer la signature.';
 
 @Component({
   selector: 'app-messaging',
@@ -50,25 +63,39 @@ import { PageHead } from '../shared/page-head';
 
         <div class="section-head"><div><h2>Fin de chaque email</h2><p class="muted">Toujours ajoutée sous le message.</p></div></div>
         <div class="card stack">
-          <label class="field"><span>Signature *</span>
-            <textarea name="sig" rows="5" maxlength="400" [(ngModel)]="f.signature" dir="auto"
-              placeholder="Prénom Nom&#10;Fonction&#10;Tel : +216 …&#10;prenom.nom@entreprise.tn"></textarea>
-            <small>La première ligne est mise en avant. Les adresses email et les sites deviennent des liens.</small></label>
-          <div class="cols">
+          <input #html type="file" accept=".html,.htm,text/html" hidden (change)="uploadFile(html); $event.stopPropagation()" />
+          @if (file()?.active) {
             <div class="logo-field">
-              @if (logo()?.data_url; as src) { <img [src]="src" [width]="logo()!.width" [height]="logo()!.height" alt="Votre logo" /> }
-              <input #file type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden (change)="upload(file); $event.stopPropagation()" />
-              <button type="button" class="light" (click)="file.click()">{{ logo()?.data_url ? 'Changer le logo' : 'Ajouter votre logo' }}</button>
-              @if (logo()?.data_url) { <button type="button" class="light" (click)="removeLogo()">Retirer</button> }
-              <small class="muted">PNG ou JPEG, 2 Mo au plus. Enregistré tout de suite.</small>
+              <span><b>Signature tirée de votre fichier HTML.</b></span>
+              <button type="button" class="light" (click)="html.click()">Changer le fichier</button>
+              <button type="button" class="light" (click)="removeFile()">Revenir au logo et au texte</button>
+              @for (w of file()!.warnings; track w) { <small class="warn">{{ warning(w) }}</small> }
             </div>
-            <label class="field"><span>Site web (lien du logo)</span>
-              <input name="site" maxlength="200" [(ngModel)]="f.website" placeholder="www.entreprise.tn" /></label>
-            <label class="field"><span>Couleur du nom et des liens</span>
-              <input name="color" type="color" [(ngModel)]="f.accent_color" /></label>
-          </div>
+          } @else {
+            <label class="field"><span>Signature *</span>
+              <textarea name="sig" rows="5" maxlength="400" [(ngModel)]="f.signature" dir="auto"
+                placeholder="Prénom Nom&#10;Fonction&#10;Tel : +216 …&#10;prenom.nom@entreprise.tn"></textarea>
+              <small>La première ligne est mise en avant. Les adresses email et les sites deviennent des liens.</small></label>
+            <div class="cols">
+              <div class="logo-field">
+                @if (logo()?.data_url; as src) { <img [src]="src" [width]="logo()!.width" [height]="logo()!.height" alt="Votre logo" /> }
+                <input #file type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden (change)="upload(file); $event.stopPropagation()" />
+                <button type="button" class="light" (click)="file.click()">{{ logo()?.data_url ? 'Changer le logo' : 'Ajouter votre logo' }}</button>
+                @if (logo()?.data_url) { <button type="button" class="light" (click)="removeLogo()">Retirer</button> }
+                <small class="muted">PNG ou JPEG, 2 Mo au plus. Enregistré tout de suite.</small>
+              </div>
+              <label class="field"><span>Site web (lien du logo)</span>
+                <input name="site" maxlength="200" [(ngModel)]="f.website" placeholder="www.entreprise.tn" /></label>
+              <label class="field"><span>Couleur du nom et des liens</span>
+                <input name="color" type="color" [(ngModel)]="f.accent_color" /></label>
+            </div>
+            <div class="logo-field">
+              <button type="button" class="light" (click)="html.click()">Utiliser un fichier HTML à la place</button>
+              <small class="muted">Votre signature déjà prête (.html), avec son logo. Elle remplace le logo et le texte ci-dessus. Enregistré tout de suite.</small>
+            </div>
+          }
           @if (signature()) {
-            <div><h4>Aperçu de la signature</h4><app-email-frame [html]="signature()" title="Aperçu de la signature" [height]="190" /></div>
+            <div><h4>Aperçu de la signature</h4><app-email-frame [html]="signature()" title="Aperçu de la signature" [height]="file()?.active ? 260 : 190" /></div>
           }
           <label class="field"><span>Adresse postale *</span><input name="addr" maxlength="300" [(ngModel)]="f.postal_address" dir="auto" /></label>
           <label class="field"><span>Mention de la source des données</span>
@@ -95,6 +122,7 @@ export class MessagingPage {
   error = signal('');
   saved = signal(false);
   logo = signal<Logo | null>(null);
+  file = signal<SignatureFile | null>(null);
   signature = signal('');
   forbidden = '';
 
@@ -103,6 +131,7 @@ export class MessagingPage {
       next: (r) => this.load(r),
       error: () => this.error.set('Le profil n\'a pas pu être chargé. Rechargez la page.'),
     });
+    this.api.signatureFile().subscribe({ next: (f) => this.file.set(f), error: () => this.toasts.error("La signature n'a pas pu être chargée. Rechargez la page.") });
     this.api.logo().subscribe({ next: (l) => this.logo.set(l), error: () => this.toasts.error("Le logo n'a pas pu être chargé. Rechargez la page.") });
   }
 
@@ -131,6 +160,26 @@ export class MessagingPage {
     this.api.deleteLogo().subscribe({
       next: () => { this.logo.set(null); this.preview(); },
       error: (e) => this.toasts.error(errorMessage(e, { 403: 'Seul un manager ou un admin peut changer le logo.' })),
+    });
+  }
+
+  warning(code: string) { return WARNINGS[code] ?? code; }
+  uploadFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.api.saveSignatureFile(file).subscribe({
+      next: (f) => { this.file.set(f); this.preview(); },
+      error: (e) => this.toasts.error(errorMessage(e, {
+        403: MANAGER_ONLY, 413: 'Fichier trop lourd : 3 Mo au plus.',
+        422: FILE_ERRORS[e.error?.detail?.code] ?? "Ce fichier n'a pas pu être lu.",
+      })),
+    });
+  }
+  removeFile() {
+    this.api.deleteSignatureFile().subscribe({
+      next: () => { this.file.set({ active: false, warnings: [] }); this.preview(); },
+      error: (e) => this.toasts.error(errorMessage(e, { 403: MANAGER_ONLY })),
     });
   }
 

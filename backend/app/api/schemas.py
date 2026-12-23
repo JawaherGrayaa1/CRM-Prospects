@@ -307,6 +307,11 @@ class LogoOut(BaseModel):
     height: int | None = None
 
 
+class SignatureFileOut(BaseModel):
+    active: bool
+    warnings: list[str] = []
+
+
 Email = Annotated[
     str,
     Field(max_length=254, pattern=r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$"),

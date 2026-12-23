@@ -5,7 +5,7 @@ import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
-  Logo, MailboxIn, Sector, SenderProfile, SenderProfileOut, Sending,
+  Logo, MailboxIn, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
 } from './models';
 
 const BASE = '/api/v1';
@@ -77,6 +77,9 @@ export class ApiService {
   logo() { return this.http.get<Logo>(`${BASE}/settings/logo`); }
   saveLogo(file: File) { return this.http.put<Logo>(`${BASE}/settings/logo`, file); }
   deleteLogo() { return this.http.delete<void>(`${BASE}/settings/logo`); }
+  signatureFile() { return this.http.get<SignatureFile>(`${BASE}/settings/signature-file`); }
+  saveSignatureFile(file: File) { return this.http.put<SignatureFile>(`${BASE}/settings/signature-file`, file); }
+  deleteSignatureFile() { return this.http.delete<void>(`${BASE}/settings/signature-file`); }
   previewSignature(b: SenderProfile) { return this.http.post<{ html: string }>(`${BASE}/settings/messaging/preview`, b); }
 
   sending() { return this.http.get<Sending>(`${BASE}/settings/sending`); }

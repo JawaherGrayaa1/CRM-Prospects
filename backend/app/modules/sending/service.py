@@ -29,6 +29,7 @@ from app.models import (
     ContactPoint,
     EmailDraft,
     EmailSend,
+    HtmlSignatureRow,
     Lead,
     Mailbox,
     SenderLogo,
@@ -41,6 +42,7 @@ from app.modules.jobs import queue
 from app.modules.leads.pipeline import usage_event
 from app.modules.places.text import FREE_MAIL_DOMAINS
 from app.modules.sending import exclusions, render, secrets, smtp
+from app.modules.sending.html_signature import HtmlSignature
 from app.modules.sending.logo import Logo
 
 log = get_logger(__name__)
@@ -60,6 +62,11 @@ class NotSendable(Exception):
 async def load_logo(s: AsyncSession) -> Logo | None:
     row = (await s.execute(select(SenderLogo))).scalar_one_or_none()
     return Logo(row.png, row.width, row.height) if row else None
+
+
+async def load_html_signature(s: AsyncSession) -> HtmlSignature | None:
+    row = (await s.execute(select(HtmlSignatureRow))).scalar_one_or_none()
+    return HtmlSignature(row.html, row.plain, row.images, row.warnings) if row else None
 
 
 async def load_mailbox(s: AsyncSession, *, lock: bool = False) -> Mailbox | None:
@@ -130,16 +137,36 @@ async def _footer(s: AsyncSession, draft: EmailDraft, profile: SenderProfile) ->
     return footer(profile, draft.language, recipient.provenance if recipient else [])
 
 
+async def signature(
+    s: AsyncSession, profile: SenderProfile, *, rtl: bool, cid_domain: str | None = None
+) -> tuple[str, list[tuple[str, bytes]]]:
+    """The signature's HTML and the pictures to attach: the client's own file if there is one,
+    otherwise the logo beside the contact lines. Without `cid_domain` the pictures are written
+    into the HTML, for display on screen."""
+    uploaded = await load_html_signature(s)
+    logo = None if uploaded else await load_logo(s)
+    pngs = uploaded.images if uploaded else [logo.png] if logo else []
+    if cid_domain:
+        images = [(render.new_cid(cid_domain), png) for png in pngs]
+        sources = [f"cid:{cid[1:-1]}" for cid, _ in images]
+    else:
+        images, sources = [], [render.data_uri(png) for png in pngs]
+    if uploaded:
+        html = f'<div style="margin-top:24px">{uploaded.with_images(sources)}</div>'
+    else:
+        html = render.signature_html(profile, logo, sources[0] if sources else "", rtl)
+    return html, images
+
+
 async def preview(s: AsyncSession, draft: EmailDraft) -> render.Rendered:
-    profile, logo = await load_profile(s), await load_logo(s)
+    profile = await load_profile(s)
+    html, _ = await signature(s, profile, rtl=draft.language == "ar")
     return render.render(
         subject=draft.subject,
         body=draft.body,
         language=draft.language,
-        profile=profile,
         footer=await _footer(s, draft, profile),
-        logo=logo,
-        logo_src=render.data_uri(logo),
+        signature=html,
         unsubscribe_url="#",
     )
 
@@ -147,25 +174,24 @@ async def preview(s: AsyncSession, draft: EmailDraft) -> render.Rendered:
 async def _message(
     s: AsyncSession, draft: EmailDraft, mailbox: Mailbox, send_id: UUID, *, to: str, subject: str
 ):
-    profile, logo = await load_profile(s), await load_logo(s)
-    cid = render.new_cid(mailbox.email.rpartition("@")[2])
+    profile = await load_profile(s)
+    html, images = await signature(
+        s, profile, rtl=draft.language == "ar", cid_domain=mailbox.email.rpartition("@")[2]
+    )
     url = _unsubscribe_url(mailbox.tenant_id, send_id)
     r = render.render(
         subject=subject,
         body=draft.body,
         language=draft.language,
-        profile=profile,
         footer=await _footer(s, draft, profile),
-        logo=logo,
-        logo_src=f"cid:{cid[1:-1]}",
+        signature=html,
         unsubscribe_url=url,
     )
     return render.build_message(
         r,
         sender=(mailbox.from_name or profile.company_name, mailbox.email),
         to=to,
-        logo=logo,
-        cid=cid,
+        images=images,
         unsubscribe_url=url,
         now=datetime.now(UTC),
     )
