@@ -120,12 +120,24 @@ one, on working days, within the mailbox's hours and daily limit (40 by default,
 most), and **Arrêter tous les envois** stops everything. Someone who unsubscribes joins the
 exclusion list at once.
 
-Not there yet: Google/Microsoft sign-in (OAuth), reading replies and bounces, follow-ups,
-SPF/DKIM/DMARC checks. Microsoft 365 is phasing out password sign-in for sending, so many
-of its mailboxes will only work once OAuth is added.
+Not there yet: Google/Microsoft sign-in (OAuth), follow-ups, SPF/DKIM/DMARC checks.
+Microsoft 365 is phasing out password sign-in for sending, so many of its mailboxes will only
+work once OAuth is added.
 
 To try it without a real mailbox, run a local mail catcher such as Mailpit and set
 `WP_SMTP_ALLOW_INSECURE=true` (never in production).
+
+## Replies
+
+The worker reads the connected mailbox every two minutes over IMAP (Gmail uses the same app
+password) and shows answers to your emails in **Réponses**, linked to the company and sorted:
+interested, not now, wrong contact, refusal, unsubscribe, absent, not delivered, to read. Other
+messages in the mailbox are neither stored nor changed. A request to stop puts the address on
+the exclusion list at once, and a wrong address is not used again.
+
+To try it: send yourself a test (**M'envoyer un test**), answer it from your test address, then
+click **Relever maintenant**. Replies to tests are marked **Test** and change nothing for the
+company. Microsoft 365 does not allow reading with a password, so it has to wait for OAuth.
 
 ### Tests
 
@@ -192,6 +204,7 @@ All settings are environment variables prefixed `WP_` (see
 | `GET/POST /settings/exclusions`, `DELETE /settings/exclusions/{id}` | who is never written to |
 | `GET /drafts/{id}/preview`, `POST /drafts/{id}/test-send` | the email as received; send it to the test address |
 | `POST /drafts/{id}/send`, `/cancel-send`, `POST /lead-lists/{id}/send-approved` | send to companies (live mode only) |
+| `GET /replies`, `GET/PATCH /replies/{id}`, `POST /replies/check` | inbox: sorted replies and bounces; correct or close one; read the mailbox now |
 | `GET/POST /unsubscribe/{token}` | public unsubscribe page |
 | `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |
 

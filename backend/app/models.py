@@ -225,7 +225,14 @@ class Mailbox(Base):
     hour_start: Mapped[int] = mapped_column(SmallInteger, default=8)
     hour_end: Mapped[int] = mapped_column(SmallInteger, default=18)
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    paused_reason: Mapped[str | None] = mapped_column(Text)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    imap_host: Mapped[str | None] = mapped_column(Text)
+    imap_port: Mapped[int] = mapped_column(Integer, default=993)
+    sync_uid: Mapped[int | None] = mapped_column(BigInteger)
+    sync_uidvalidity: Mapped[int | None] = mapped_column(BigInteger)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_error: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -252,10 +259,31 @@ class EmailSend(Base):
     to_email: Mapped[str] = mapped_column(Text)
     language: Mapped[str] = mapped_column(Text)
     subject: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
     message_id: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
     attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EmailReply(Base):
+    __tablename__ = "email_replies"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    send_id: Mapped[UUID] = mapped_column(PGUUID)
+    message_id: Mapped[str] = mapped_column(Text)
+    from_email: Mapped[str] = mapped_column(Text)
+    from_name: Mapped[str] = mapped_column(Text, default="")
+    subject: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    attachments: Mapped[list[str]] = mapped_column(TextArray, default=list)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    category: Mapped[str | None] = mapped_column(Text)
+    category_source: Mapped[str | None] = mapped_column(Text)
+    bounce: Mapped[str | None] = mapped_column(Text)
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    handled_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

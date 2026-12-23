@@ -327,6 +327,9 @@ class _MailboxBase(BaseModel):
     port: int = Field(ge=1, le=65535)
     security: Literal["ssl", "starttls", "none"]
     username: str = Field(min_length=1, max_length=254)
+    # Where replies are read (IMAP). None: they are not read.
+    imap_host: str | None = Field(default=None, max_length=253, pattern=r"^[A-Za-z0-9.\-]+$")
+    imap_port: int = Field(default=993, ge=1, le=65535)
     test_recipient: Email | None = None
     daily_limit: int = Field(default=40, ge=1, le=80)
     timezone: str = "Africa/Tunis"
@@ -353,7 +356,10 @@ class MailboxIn(_MailboxBase):
 
 class MailboxOut(_MailboxBase):
     paused: bool
+    paused_reason: str | None
     verified_at: datetime | None
+    synced_at: datetime | None
+    sync_error: str | None
 
 
 class SendingOut(BaseModel):
@@ -382,7 +388,7 @@ class ExclusionIn(BaseModel):
 class ExclusionOut(_ORM):
     id: UUID
     value: str
-    reason: Literal["unsubscribed", "manual"]
+    reason: Literal["unsubscribed", "manual", "reply"]
     created_at: datetime
 
 
@@ -407,3 +413,53 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     tenant_id: UUID
+
+
+# ------------------------------------------------------------------------ replies
+ReplyCategory = Literal[
+    "interested", "not_now", "wrong_person", "refused", "unsubscribe", "absent", "bounce", "other"
+]
+
+
+class ReplyOut(BaseModel):
+    id: UUID
+    test: bool  # answers a test email: no effect on the company
+    company_id: UUID | None
+    company_name: str | None
+    list_id: UUID | None
+    from_email: str
+    from_name: str
+    subject: str
+    body: str
+    attachments: list[str]
+    received_at: datetime
+    category: ReplyCategory | None  # None: being sorted
+    category_source: Literal["ai", "rules", "person"] | None
+    bounce: Literal["hard", "soft", "blocked"] | None
+    handled_at: datetime | None
+    handled_by: str | None
+    sent_to: str
+    sent_subject: str
+    sent_body: str | None
+    sent_at: datetime | None
+
+
+class ReplyPage(BaseModel):
+    items: list[ReplyOut]
+    total: int
+    counts: dict[str, int]
+    todo: int
+    reading: bool
+    mailbox: str | None
+    synced_at: datetime | None
+    sync_error: str | None
+    ai: bool
+
+
+class ReplyPatch(BaseModel):
+    category: ReplyCategory | None = None
+    handled: bool | None = None
+
+
+class ReplyCheckOut(BaseModel):
+    new: int

@@ -10,6 +10,7 @@ from app.api import (
     routes_icps,
     routes_lists,
     routes_reference,
+    routes_replies,
     routes_sending,
 )
 from app.core.config import get_settings
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     for r in (
         routes_auth,
         routes_reference,
+        routes_replies,
         routes_icps,
         routes_lists,
         routes_drafts,

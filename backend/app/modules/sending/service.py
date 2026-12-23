@@ -237,6 +237,7 @@ async def send_test(s: AsyncSession, draft: EmailDraft, company: Company, actor:
         to_email=mailbox.test_recipient,
         language=draft.language,
         subject=f"[Test – {company.name}] {draft.subject}"[:300],
+        body=draft.body,
         attempted_at=datetime.now(UTC),
         created_by=actor,
     )
@@ -276,6 +277,7 @@ async def queue_send(s: AsyncSession, draft: EmailDraft, actor: str) -> EmailSen
         to_email=draft.to_email,
         language=draft.language,
         subject=draft.subject,
+        body=draft.body,
         created_by=actor,
     )
     s.add(send)

@@ -43,6 +43,8 @@ from app.models import (
 from app.modules.drafting import guardrails
 from app.modules.drafting.profile import SenderProfile, load_profile
 from app.modules.drafting.review import draft_issues, emails_by_company
+from app.modules.replies import imap
+from app.modules.replies import service as replies
 from app.modules.sending import exclusions, html_signature, render, secrets, service, smtp
 from app.modules.sending import logo as logos
 
@@ -150,6 +152,17 @@ async def get_sending(db: TenantDB, _: CurrentPrincipal):
     return await _sending_out(db)
 
 
+async def _reading_error(m: Mailbox) -> str | None:
+    server = replies.server_of(m)
+    if server is None:
+        return None
+    try:
+        await asyncio.to_thread(imap.check_login, server)
+    except imap.ImapError as e:
+        return e.code
+    return None
+
+
 @router.put("/settings/mailbox", response_model=SendingOut)
 async def put_mailbox(body: MailboxIn, db: TenantDB, p: Manager):
     """Saved only if the server accepts the login. The password is never returned, and must
@@ -162,7 +175,14 @@ async def put_mailbox(body: MailboxIn, db: TenantDB, p: Manager):
         )
     m = await service.load_mailbox(db, lock=True)
     connection = body.model_dump(include={"host", "port", "security", "username"})
-    changed = m is None or any(getattr(m, k) != v for k, v in connection.items())
+    reading = body.model_dump(include={"imap_host", "imap_port", "username", "email"})
+    other_inbox = m is None or any(getattr(m, k) != v for k, v in reading.items())
+    # Turning reading off sends the password nowhere new.
+    new_reader = m is None or (
+        body.imap_host is not None
+        and (body.imap_host, body.imap_port) != (m.imap_host, m.imap_port)
+    )
+    changed = new_reader or any(getattr(m, k) != v for k, v in connection.items())
     if changed and not body.password:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": "password_required"})
     if body.password:
@@ -180,6 +200,12 @@ async def put_mailbox(body: MailboxIn, db: TenantDB, p: Manager):
     if body.password:
         m.password_enc = secrets.encrypt(body.password)
         m.verified_at = datetime.now(UTC)
+    if other_inbox:
+        m.sync_uid = m.sync_uidvalidity = m.synced_at = m.sync_error = None
+    if body.password or other_inbox:
+        # Emails can leave even when replies cannot be read, so this never blocks saving.
+        m.sync_error = await _reading_error(m)
+        await replies.read_soon(db)
     db.add(AuditLog(actor=p.user_id, action="mailbox.updated", entity="tenant"))
     await db.flush()
     return await _sending_out(db)
@@ -197,7 +223,7 @@ async def pause(body: PauseIn, db: TenantDB, p: Writer):
     m = await service.load_mailbox(db, lock=True)
     if m is None:
         raise _conflict("no_mailbox")
-    m.paused = body.paused
+    m.paused, m.paused_reason = body.paused, None
     action = "sending.paused" if body.paused else "sending.resumed"
     db.add(AuditLog(actor=p.user_id, action=action, entity="tenant"))
     await db.flush()

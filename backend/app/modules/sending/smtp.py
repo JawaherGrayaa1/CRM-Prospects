@@ -37,7 +37,7 @@ class Server:
     password: str
 
 
-def _checked_address(host: str, port: int) -> str:
+def checked_address(host: str, port: int) -> str:
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except (OSError, UnicodeError) as e:
@@ -55,7 +55,7 @@ def _connect(server: Server) -> smtplib.SMTP:
         server.port not in ALLOWED_PORTS or server.security == "none"
     ):
         raise SmtpError("port_not_allowed", str(server.port))
-    address = _checked_address(server.host, server.port)
+    address = checked_address(server.host, server.port)
     context = ssl.create_default_context()
 
     # Connects to the address that was just checked (a second DNS lookup could answer

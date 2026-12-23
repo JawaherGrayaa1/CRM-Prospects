@@ -5,7 +5,7 @@ import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
-  Logo, MailboxIn, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
+  Logo, MailboxIn, Reply, ReplyCategory, ReplyPage, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
 } from './models';
 
 const BASE = '/api/v1';
@@ -114,6 +114,15 @@ export class ApiService {
   sendApproved(listId: string) {
     return this.http.post<{ queued: number; refused: number }>(`${BASE}/lead-lists/${listId}/send-approved`, {});
   }
+
+  replies(f: { todo?: boolean; category?: ReplyCategory; limit: number; offset: number }) {
+    let params = new HttpParams().set('limit', f.limit).set('offset', f.offset);
+    if (f.todo) params = params.set('todo', true);
+    if (f.category) params = params.set('category', f.category);
+    return this.http.get<ReplyPage>(`${BASE}/replies`, { params });
+  }
+  checkReplies() { return this.http.post<{ new: number }>(`${BASE}/replies/check`, {}); }
+  editReply(id: string, b: { category?: ReplyCategory; handled?: boolean }) { return this.http.patch<Reply>(`${BASE}/replies/${id}`, b); }
 
   exportCsv(listId: string, status?: string) {
     let params = new HttpParams();
