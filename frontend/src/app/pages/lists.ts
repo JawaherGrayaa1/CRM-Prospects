@@ -2,8 +2,10 @@ import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { errorMessage } from '../core/errors';
 import { LIST_STATUS } from '../core/labels';
 import { LeadList } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 
@@ -30,7 +32,7 @@ import { PageHead } from '../shared/page-head';
               <td><span class="pill" [class]="l.status">{{ statusLabel[l.status] }}</span></td>
             </tr>
           } @empty {
-            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucune liste. Lancez une recherche depuis un profil cible.' : 'Chargement…' }}</td></tr>
+            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucune liste. Lancez une recherche depuis un profil cible.' : failed() ? 'Les listes n\'ont pas pu être chargées. Rechargez la page.' : 'Chargement…' }}</td></tr>
           }
         </tbody>
       </table>
@@ -40,6 +42,13 @@ import { PageHead } from '../shared/page-head';
 export class ListsPage {
   lists = signal<LeadList[]>([]);
   loaded = signal(false);
+  failed = signal(false);
   statusLabel = LIST_STATUS;
-  constructor() { inject(ApiService).lists().subscribe((r) => { this.lists.set(r); this.loaded.set(true); }); }
+  constructor() {
+    const toasts = inject(Toasts);
+    inject(ApiService).lists().subscribe({
+      next: (r) => { this.lists.set(r); this.loaded.set(true); },
+      error: (e) => { this.failed.set(true); toasts.error(errorMessage(e)); },
+    });
+  }
 }

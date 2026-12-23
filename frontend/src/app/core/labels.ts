@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { IconName } from '../shared/icon';
@@ -21,7 +20,7 @@ export const CONTACT_LABEL: Record<string, string> = {
   mobile: 'mobile', fixed: 'fixe', other: 'autre',
 };
 
-const SENDING_ERRORS: Record<string, string> = {
+export const SENDING_ERRORS: Record<string, string> = {
   login_refused: "Le serveur a refusé l'identifiant ou le mot de passe",
   password_required: 'Saisissez le mot de passe de la boîte',
   host_not_found: "Serveur d'envoi introuvable", host_not_allowed: "Ce serveur d'envoi n'est pas autorisé",
@@ -37,20 +36,14 @@ const SENDING_ERRORS: Record<string, string> = {
   public_url: "L'adresse publique de l'application n'est pas configurée : le lien de désinscription ne marcherait pas",
   already_contacted: 'Cette entreprise a déjà reçu un email', excluded: "Le destinataire est dans la liste d'exclusion",
   lead_not_validated: "Le prospect n'est plus validé", draft_changed: "L'email a changé après la demande d'envoi",
+  sending: "L'envoi de cet email est déjà prévu", wrong_recipient: "L'adresse du destinataire a changé : relisez l'email avant de l'envoyer",
+  profile_incomplete: "Complétez d'abord votre profil d'expéditeur", guardrails: "Corrigez les points signalés en rouge avant d'approuver l'email",
   too_late: "Trop tard : l'email est déjà parti",
 };
-/** Codes stored by the backend as "code" or "code: words of the mail server". */
+/** For the codes stored by the backend as "code" or "code: words of the mail server".
+ *  Those words are technical English, so only the code is explained. */
 export function sendingReason(error: string): string {
-  const [code, ...rest] = error.split(': ');
-  return SENDING_ERRORS[code] ? SENDING_ERRORS[code] + (rest.length ? ` (${rest.join(': ')})` : '') : error;
-}
-export function sendingError(e: HttpErrorResponse): string {
-  const d = e.error?.detail;
-  if (d?.code) return sendingReason(d.detail ? `${d.code}: ${d.detail}` : d.code) + '.';
-  if (e.status === 403) return 'Votre rôle ne permet pas cette action.';
-  if (e.status === 422) return 'Vérifiez les champs : adresses email, serveur, limites et heures.';
-  return e.status === 409 ? "L'email a changé entre-temps. Rechargez la page avant de continuer."
-    : "L'opération a échoué. Réessayez dans un instant.";
+  return SENDING_ERRORS[error.split(': ')[0]] ?? "L'envoi a échoué";
 }
 
 export interface SourceInfo { key: string; label: string; icon: IconName; }

@@ -4,9 +4,11 @@ import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { Labels, sendingError, sendingReason } from '../core/labels';
+import { errorMessage } from '../core/errors';
+import { Labels, sendingReason } from '../core/labels';
 import { Draft, DraftBatch, DraftIssue, DraftPage, DraftStatus, Language, LeadList, SenderProfileOut, Sending } from '../core/models';
 import { EmailFrame } from '../shared/email-frame';
+import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 
@@ -60,7 +62,6 @@ const ISSUES: Record<string, string> = {
         </div>
       }
     }
-    @if (error()) { <div class="note error" role="alert">{{ error() }}</div> }
     @if (info()) { <div class="note" role="status"><app-icon name="check" /><span>{{ info() }}</span></div> }
 
     @if (page()?.items?.length) {
@@ -109,7 +110,7 @@ const ISSUES: Record<string, string> = {
             } @else {
               @if (d.status === 'approved' && d.error) { <p class="note error">L'email n'est pas parti : {{ reason(d.error) }}.</p> }
               @if (d.status === 'failed' && d.error !== 'lead_not_validated') {
-                <p class="note error">La rédaction a échoué : {{ d.error }}</p>
+                <p class="note error">La rédaction de cet email a échoué. Cliquez sur « Réécrire » pour réessayer.</p>
               }
               @if (d.issues.length) {
                 <ul class="form-section">
@@ -195,6 +196,7 @@ const ISSUES: Record<string, string> = {
 export class DraftsPage implements OnInit {
   id = input.required<string>();
   private api = inject(ApiService);
+  private toasts = inject(Toasts);
   labels = inject(Labels);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
@@ -207,7 +209,6 @@ export class DraftsPage implements OnInit {
   open = computed(() => this.page()?.items.find((d) => d.id === this.openId()) ?? null);
   busy = signal(false);
   copied = signal(false);
-  error = signal('');
   info = signal('');
   sending = signal<Sending | null>(null);
   live = computed(() => this.sending()?.mode === 'live');
@@ -243,7 +244,7 @@ export class DraftsPage implements OnInit {
 
   reason = sendingReason;
   label(s: DraftStatus) { return STATUS[s]; }
-  issue(i: DraftIssue) { return (ISSUES[i.code] ?? i.code) + (i.detail && i.code !== 'profile_incomplete' ? ` : ${i.detail}` : ''); }
+  issue(i: DraftIssue) { return (ISSUES[i.code] ?? 'Point à vérifier') + (i.detail && i.code !== 'profile_incomplete' ? ` : ${i.detail}` : ''); }
   blocked(d: Draft) { return d.issues.some((i) => i.severity === 'block'); }
   validated() { return this.list()?.counts['validated'] ?? 0; }
   visible() { return (this.page()?.items ?? []).filter((d) => !this.filter || d.status === this.filter); }
@@ -321,7 +322,7 @@ export class DraftsPage implements OnInit {
   }
   copy(d: Draft) {
     navigator.clipboard.writeText(`${this.subject}\n\n${this.body}\n\n${d.footer.signature}`)
-      .then(() => this.copied.set(true), () => this.error.set('La copie a échoué.'));
+      .then(() => this.copied.set(true), () => this.toasts.error('La copie a échoué. Sélectionnez le texte et copiez-le à la main.'));
   }
 
   private replace(r: Draft) {
@@ -333,17 +334,16 @@ export class DraftsPage implements OnInit {
     this.select(r);
   }
   private run<T>(call: Observable<T>, done: (r: T) => void) {
-    this.busy.set(true); this.error.set(''); this.info.set('');
+    this.busy.set(true); this.info.set('');
     call.subscribe({
       next: (r) => { this.busy.set(false); done(r); },
       error: (e) => { this.busy.set(false); this.fail(e); },
     });
   }
   private fail(e: HttpErrorResponse) {
-    this.error.set(
-      e.error?.detail?.code && e.error.detail.code !== 'guardrails' ? sendingError(e)
-        : e.status === 403 ? 'Votre rôle ne permet que la lecture.'
-        : e.status === 409 ? "L'email ou son prospect a changé entre-temps. Rechargez la page avant de continuer."
-          : "L'opération a échoué. Réessayez dans un instant.");
+    this.toasts.error(errorMessage(e, {
+      403: 'Votre rôle ne permet que la lecture.',
+      409: "L'email ou son prospect a changé entre-temps. Rechargez la page avant de continuer.",
+    }));
   }
 }

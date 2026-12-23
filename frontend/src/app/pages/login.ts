@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { errorMessage } from '../core/errors';
+import { Toasts } from '../core/toasts';
 
 @Component({
   selector: 'app-login',
@@ -26,7 +28,6 @@ import { AuthService } from '../core/auth.service';
               <option value="viewer">Lecteur</option>
             </select>
           </label>
-          @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
           <button class="primary" type="submit" [disabled]="busy()">Se connecter</button>
         </form>
       </div>
@@ -37,12 +38,12 @@ export class LoginPage {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private toasts = inject(Toasts);
   erp = 'demo-partner';
   tenantName = 'Demo SARL';
   email = 'commercial@demo.tn';
   role = 'manager';
   busy = signal(false);
-  error = signal('');
 
   submit() {
     this.busy.set(true);
@@ -53,7 +54,7 @@ export class LoginPage {
                         tenantName: this.tenantName });
         this.router.navigate(['/icps']);
       },
-      error: (e) => { this.error.set(e.error?.detail ?? 'Connexion impossible'); this.busy.set(false); },
+      error: (e) => { this.toasts.error(errorMessage(e, { 404: "Cette connexion n'est pas disponible ici. Passez par Wind ERP." })); this.busy.set(false); },
     });
   }
 }

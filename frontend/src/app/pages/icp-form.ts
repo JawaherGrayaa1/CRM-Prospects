@@ -3,8 +3,10 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { errorMessage } from '../core/errors';
 import { SCORE_PARTS, sourceInfo } from '../core/labels';
 import { Governorate, IcpIn, Sector } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 
@@ -84,7 +86,6 @@ const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
           (@for (e of entries(p.candidates_by_source); track e[0]; let last = $last) {{{ sourceInfo(e[0]).label }} : {{ e[1] | number }}{{ last ? '' : ', ' }}}).
           @if (icp.sources.includes('web')) { La recherche web en direct s'y ajoutera ; son volume n'est connu qu'une fois lancée. }</span></p>
       }
-      @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
       <div class="actions">
         <button type="button" (click)="doPreview()">Estimer le volume</button>
         <span class="spacer"></span>
@@ -98,10 +99,10 @@ export class IcpFormPage implements OnInit {
   id = input<string>();
   private api = inject(ApiService);
   private router = inject(Router);
+  private toasts = inject(Toasts);
   sectors = signal<Sector[]>([]);
   governorates = signal<Governorate[]>([]);
   preview = signal<{ candidates_by_source: Record<string, number>; total_candidates: number } | null>(null);
-  error = signal('');
   allSources = ['overture', 'osm', 'web'].map(sourceInfo);
   sourceInfo = sourceInfo;
   weightKeys = Object.entries(SCORE_PARTS).map(([key, label]) => ({ key, label }));
@@ -147,15 +148,19 @@ export class IcpFormPage implements OnInit {
     const req = id && id !== 'new' ? this.api.updateIcp(id, this.body()) : this.api.createIcp(this.body());
     req.subscribe({
       next: (saved) => {
-        if (run) this.api.createList(saved.id, 200).subscribe((l) => this.router.navigate(['/lists', l.id]));
-        else this.router.navigate(['/icps']);
+        if (!run) { this.router.navigate(['/icps']); return; }
+        this.api.createList(saved.id, 200).subscribe({
+          next: (l) => this.router.navigate(['/lists', l.id]),
+          error: (e) => {
+            // The profile exists now: staying on this form would create it a second time.
+            this.toasts.error(`Le profil est enregistré, mais la recherche n'a pas démarré.\n${errorMessage(e)}`);
+            this.router.navigate(['/icps']);
+          },
+        });
       },
       error: (e) => this.showError(e),
     });
   }
 
-  private showError(e: any) {
-    const d = e.error?.detail;
-    this.error.set(Array.isArray(d) ? d.map((x: any) => x.msg).join(' · ') : d ?? 'Erreur');
-  }
+  private showError(e: unknown) { this.toasts.error(errorMessage(e)); }
 }
