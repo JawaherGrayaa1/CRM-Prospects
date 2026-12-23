@@ -152,6 +152,17 @@ campaign takes at most three companies, sends everything to your test address, a
 minute per day of delay. Answer one of the emails: its follow-ups stop, the others go on. Real
 campaigns need `WP_SENDING_MODE=live`.
 
+## Answers and opportunities
+
+When a reply is sorted as interested, an opportunity is created in **Opportunités** with the
+company, the contact, the salesperson and every email exchanged, and an answer is suggested under
+the reply in **Réponses** (by the AI, or a standard text when none is set). The app never answers
+by itself: you read the text, change it and click on send. Answers to test replies go to your test
+address; answers to companies need `WP_SENDING_MODE=live`.
+
+The ERP does not expose its CRM yet, so the hand-over is simulated: nothing is written in the ERP.
+Opportunities that come from tests are marked **Test** and will never be handed over.
+
 ### Tests
 
 ```bash
@@ -219,6 +230,8 @@ All settings are environment variables prefixed `WP_` (see
 | `POST /drafts/{id}/send`, `/cancel-send`, `POST /lead-lists/{id}/send-approved` | send to companies (live mode only) |
 | `GET/POST /campaigns`, `GET /campaigns/{id}`, `POST /campaigns/{id}/status`, `POST /campaigns/{id}/enrollments/{eid}/stop` | follow-up campaigns: launch, watch, pause or stop, stop one company |
 | `GET /replies`, `GET/PATCH /replies/{id}`, `POST /replies/check` | inbox: sorted replies and bounces; correct or close one; read the mailbox now |
+| `POST /replies/{id}/suggestion`, `POST /replies/{id}/answer` | suggest an answer; send the one a person approved |
+| `GET /opportunities`, `GET /opportunities/{id}`, `POST /opportunities/{id}/retry` | interested prospects with their history; hand over again after a failure |
 | `GET/POST /unsubscribe/{token}` | public unsubscribe page |
 | `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |
 

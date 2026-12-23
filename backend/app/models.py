@@ -259,7 +259,8 @@ class EmailSend(Base):
     to_email: Mapped[str] = mapped_column(Text)
     language: Mapped[str] = mapped_column(Text)
     enrollment_id: Mapped[UUID | None] = mapped_column(PGUUID)
-    step: Mapped[int] = mapped_column(Integer, default=0)
+    step: Mapped[int | None] = mapped_column(Integer, default=0)  # None: answer to a reply
+    reply_id: Mapped[UUID | None] = mapped_column(PGUUID)
     subject: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text)
     message_id: Mapped[str | None] = mapped_column(Text)
@@ -313,8 +314,26 @@ class EmailReply(Base):
     category: Mapped[str | None] = mapped_column(Text)
     category_source: Mapped[str | None] = mapped_column(Text)
     bounce: Mapped[str | None] = mapped_column(Text)
+    suggestion: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handled_by: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Opportunity(Base):
+    __tablename__ = "opportunities"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    company_id: Mapped[UUID] = mapped_column(PGUUID)
+    kind: Mapped[str] = mapped_column(Text)
+    reply_id: Mapped[UUID | None] = mapped_column(PGUUID)
+    contact_name: Mapped[str] = mapped_column(Text, default="")
+    contact_email: Mapped[str] = mapped_column(Text)
+    owner: Mapped[str] = mapped_column(Text)
+    open: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(Text, default="pending")
+    erp: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

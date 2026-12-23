@@ -32,9 +32,10 @@ from app.models import (
     Mailbox,
 )
 from app.modules.campaigns import service as campaigns
+from app.modules.crm import service as crm
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import usage_event
-from app.modules.replies import imap, parse, sorting
+from app.modules.replies import answers, imap, parse, sorting
 from app.modules.scoring.llm import LLMProvider, get_provider
 from app.modules.sending import exclusions, secrets
 from app.modules.sending.service import load_mailbox
@@ -289,6 +290,9 @@ async def set_category(
     if category != "absent":  # nobody has read the email yet: the sequence goes on
         ended = {"bounce": "bounced", "unsubscribe": "unsubscribed"}.get(category, "replied")
         await campaigns.stop_for_send(s, send, ended)
+    await crm.follow_reply(s, reply, send, category, actor)
+    if category == "interested" and reply.suggestion is None:
+        await answers.suggest_soon(s, reply)
 
 
 async def _act_on_company(

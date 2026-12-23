@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { IconName } from '../shared/icon';
-import { Lead, LeadList, LeadStatus, ReplyCategory, Campaign, EnrollmentStatus } from './models';
+import { Lead, LeadList, LeadStatus, ReplyCategory, Campaign, DraftIssue, EnrollmentStatus, Opportunity } from './models';
 
 export const LIST_STATUS: Record<LeadList['status'], string> = {
   queued: 'En attente', running: 'En cours', completed: 'Terminée', failed: 'Échec', cancelled: 'Annulée',
@@ -44,8 +44,25 @@ export const SENDING_ERRORS: Record<string, string> = {
   no_recipient: "L'adresse du destinataire n'est plus valide", paused: 'Les envois sont arrêtés',
   not_sent: "Le premier email n'est pas parti",
   bounce_is_final: "Un email non remis ne peut pas être reclassé",
+  no_answer_wanted: "Ce message n'appelle pas de réponse", already_answered: 'Cette réponse a déjà été envoyée',
+  prospect_deleted: "Le prospect n'existe plus",
+  answer_placeholder: 'Il reste un texte à compléter dans votre réponse', answer_empty_body: 'Votre réponse est vide',
+  answer_forbidden_word: 'Votre réponse contient un mot que vous avez interdit',
   too_late: "Trop tard : l'email est déjà parti",
 };
+const ISSUES: Record<string, string> = {
+  empty_subject: "L'objet est vide", empty_body: 'Le message est vide',
+  subject_too_long: "L'objet est trop long", body_too_long: 'Le message est trop long (mots)',
+  placeholder: 'Texte à compléter', forbidden_word: 'Mot interdit',
+  unverified_number: 'Chiffre absent des informations connues, à vérifier',
+  unverified_link: 'Lien ou adresse absent des informations connues, à vérifier',
+  wrong_language: 'La langue du message semble différente',
+  profile_incomplete: "Le profil d'expéditeur est incomplet",
+  no_recipient: 'Aucun destinataire', excluded: "Destinataire dans la liste d'exclusion", personal_mailbox: 'Adresse de messagerie personnelle',
+};
+export function draftIssue(i: DraftIssue): string {
+  return (ISSUES[i.code] ?? 'Point à vérifier') + (i.detail && i.code !== 'profile_incomplete' ? ` : ${i.detail}` : '');
+}
 export const REPLY_CATEGORY: Record<ReplyCategory, string> = {
   interested: 'Intéressé', not_now: 'Pas maintenant', wrong_person: 'Mauvais contact', other: 'À lire',
   refused: 'Refus', unsubscribe: 'Désinscription', absent: 'Absent', bounce: 'Non remis',
@@ -56,6 +73,9 @@ export const CAMPAIGN_STATUS: Record<Campaign['status'], string> = {
 export const ENROLLMENT_STATUS: Record<EnrollmentStatus, string> = {
   active: 'En cours', finished: 'Terminé', replied: 'A répondu', bounced: 'Non remis',
   unsubscribed: 'Désinscrit', stopped: 'Arrêté', failed: 'Échec',
+};
+export const HAND_OVER: Record<Opportunity['status'], string> = {
+  pending: 'En cours de transfert', synced: 'Transférée', failed: 'Échec du transfert',
 };
 /** Why the mailbox could not be read for replies. */
 export const READING_ERRORS: Record<string, string> = {

@@ -51,6 +51,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/sending/` | logo, HTML email, SMTP, limits, exclusion list, the send job |
 | `modules/replies/` | reading the mailbox (IMAP), matching replies to sent emails, sorting, bounces |
 | `modules/campaigns/` | follow-up sequences: enrol companies, send each step, stop on reply, bounce or unsubscribe |
+| `modules/crm/` | interested prospects: the opportunity, its history, the hand-over to the ERP |
 | `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
 | `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
 | `api/` | REST routes and schemas |
@@ -215,6 +216,19 @@ Follow-ups are fixed texts with two variables, not AI output, so a person has re
 They answer the first email (`In-Reply-To`) and go through the same guards, hours and daily
 limit. Test campaigns go only to the test address, with a minute standing for a day, and never
 touch the company.
+
+**D15. Interested prospects: our row first, then the ERP; a person answers.** The opportunity is
+written in the same transaction as the reply's category, one per company. A job then calls
+`ErpClient.save_opportunity` with the whole current state (company, contact, owner, all emails),
+again after each new message, so retries and late runs are harmless and an ERP that is down loses
+nothing. The ERP reuses a company it already knows. If a person corrects the reply that opened
+it, the opportunity is closed, not deleted. `MockErpClient` keeps nothing and stands in until the
+ERP has an API. Test opportunities never reach a real client. The owner is whoever launched the
+campaign or sent the email. Suggested answers use only the sender profile; addresses and phone
+numbers in the reply are hidden from the model, and figures or links it adds are flagged. Sending
+one always takes a person's click, goes through `sending.deliver` like everything else, and skips
+only working hours and the daily limit. Its `step` is empty, so it never counts as a first email
+or a follow-up.
 
 ## Data sources
 

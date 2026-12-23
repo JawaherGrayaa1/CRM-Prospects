@@ -22,6 +22,8 @@ export const routes: Routes = [
       { path: 'campaigns/new', loadComponent: () => import('./pages/campaign-form').then((m) => m.CampaignFormPage) },
       { path: 'campaigns/:id', loadComponent: () => import('./pages/campaign-detail').then((m) => m.CampaignDetailPage) },
       { path: 'replies', loadComponent: () => import('./pages/replies').then((m) => m.RepliesPage) },
+      { path: 'opportunities', loadComponent: () => import('./pages/opportunities').then((m) => m.OpportunitiesPage) },
+      { path: 'opportunities/:id', loadComponent: () => import('./pages/opportunity-detail').then((m) => m.OpportunityDetailPage) },
       { path: 'settings/mailbox', loadComponent: () => import('./pages/mailbox').then((m) => m.MailboxPage) },
       { path: 'settings/messaging', loadComponent: () => import('./pages/messaging').then((m) => m.MessagingPage) },
     ],

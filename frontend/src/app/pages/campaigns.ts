@@ -23,7 +23,7 @@ import { PageHead } from '../shared/page-head';
         <tbody>
           @for (c of campaigns(); track c.id) {
             <tr>
-              <td class="start"><a [routerLink]="['/campaigns', c.id]" dir="auto">{{ c.name }}</a> @if (c.kind === 'test') { <span class="tag">Test</span> }</td>
+              <td class="start"><a [routerLink]="['/campaigns', c.id]" dir="auto">{{ c.name }}</a>&ngsp;@if (c.kind === 'test') { <span class="tag">Test</span> }</td>
               <td class="start" dir="auto">{{ c.list_name }}</td>
               <td>{{ total(c) }}</td><td>{{ c.counts.active ?? 0 }}</td><td>{{ c.counts.replied ?? 0 }}</td>
               <td class="nowrap">{{ c.created_at | date: 'dd-MM-yyyy HH:mm' }}</td>
