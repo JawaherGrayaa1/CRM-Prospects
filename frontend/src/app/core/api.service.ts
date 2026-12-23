@@ -4,8 +4,8 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
-  Draft, DraftBatch, DraftPage, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
-  Sector, SenderProfile, SenderProfileOut,
+  Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
+  Logo, MailboxIn, Sector, SenderProfile, SenderProfileOut, Sending,
 } from './models';
 
 const BASE = '/api/v1';
@@ -74,6 +74,18 @@ export class ApiService {
   messaging() { return this.http.get<SenderProfileOut>(`${BASE}/settings/messaging`); }
   saveMessaging(b: SenderProfile) { return this.http.put<SenderProfileOut>(`${BASE}/settings/messaging`, b); }
 
+  logo() { return this.http.get<Logo>(`${BASE}/settings/logo`); }
+  saveLogo(file: File) { return this.http.put<Logo>(`${BASE}/settings/logo`, file); }
+  deleteLogo() { return this.http.delete<void>(`${BASE}/settings/logo`); }
+  previewSignature(b: SenderProfile) { return this.http.post<{ html: string }>(`${BASE}/settings/messaging/preview`, b); }
+
+  sending() { return this.http.get<Sending>(`${BASE}/settings/sending`); }
+  saveMailbox(b: MailboxIn & { password?: string }) { return this.http.put<Sending>(`${BASE}/settings/mailbox`, b); }
+  pauseSending(paused: boolean) { return this.http.post<Sending>(`${BASE}/settings/sending/pause`, { paused }); }
+  exclusions() { return this.http.get<Exclusion[]>(`${BASE}/settings/exclusions`); }
+  addExclusion(value: string) { return this.http.post<Exclusion[]>(`${BASE}/settings/exclusions`, { value }); }
+  removeExclusion(id: string) { return this.http.delete<void>(`${BASE}/settings/exclusions/${id}`); }
+
   drafts(listId: string) {
     return this.http.get<DraftPage>(`${BASE}/lead-lists/${listId}/drafts`, { params: { limit: 500 } });
   }
@@ -88,6 +100,16 @@ export class ApiService {
   }
   reviewDraft(id: string, version: number, decision: 'approved' | 'rejected') {
     return this.http.post<Draft>(`${BASE}/drafts/${id}/review`, { version, decision });
+  }
+
+  previewDraft(id: string) { return this.http.get<{ html: string }>(`${BASE}/drafts/${id}/preview`); }
+  testDraft(id: string, version: number) {
+    return this.http.post<{ to_email: string }>(`${BASE}/drafts/${id}/test-send`, { version });
+  }
+  sendDraft(id: string, version: number) { return this.http.post<Draft>(`${BASE}/drafts/${id}/send`, { version }); }
+  cancelSend(id: string) { return this.http.post<Draft>(`${BASE}/drafts/${id}/cancel-send`, {}); }
+  sendApproved(listId: string) {
+    return this.http.post<{ queued: number; refused: number }>(`${BASE}/lead-lists/${listId}/send-approved`, {});
   }
 
   exportCsv(listId: string, status?: string) {

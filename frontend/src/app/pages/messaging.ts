@@ -1,16 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
-import { SenderProfile, SenderProfileOut } from '../core/models';
+import { Logo, SenderProfile, SenderProfileOut } from '../core/models';
+import { EmailFrame } from '../shared/email-frame';
 import { PageHead } from '../shared/page-head';
 
 @Component({
   selector: 'app-messaging',
-  imports: [FormsModule, PageHead],
+  imports: [FormsModule, EmailFrame, PageHead],
   template: `
     <app-page-head [trail]="trail" />
     @if (p(); as f) {
-      <form (ngSubmit)="save()">
+      <form (ngSubmit)="save()" (change)="preview()">
         <div class="section-head"><div><h2>Votre entreprise</h2>
           <p class="muted">Ces informations servent à rédiger les emails. Les champs marqués * sont nécessaires avant la première rédaction.</p></div></div>
         <div class="card stack">
@@ -48,7 +49,26 @@ import { PageHead } from '../shared/page-head';
         <div class="section-head"><div><h2>Fin de chaque email</h2><p class="muted">Toujours ajoutée sous le message.</p></div></div>
         <div class="card stack">
           <label class="field"><span>Signature *</span>
-            <textarea name="sig" rows="3" maxlength="400" [(ngModel)]="f.signature" dir="auto"></textarea></label>
+            <textarea name="sig" rows="5" maxlength="400" [(ngModel)]="f.signature" dir="auto"
+              placeholder="Prénom Nom&#10;Fonction&#10;Tel : +216 …&#10;prenom.nom@entreprise.tn"></textarea>
+            <small>La première ligne est mise en avant. Les adresses email et les sites deviennent des liens.</small></label>
+          <div class="cols">
+            <div class="logo-field">
+              @if (logo()?.data_url; as src) { <img [src]="src" [width]="logo()!.width" [height]="logo()!.height" alt="Votre logo" /> }
+              <input #file type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden (change)="upload(file); $event.stopPropagation()" />
+              <button type="button" class="light" (click)="file.click()">{{ logo()?.data_url ? 'Changer le logo' : 'Ajouter votre logo' }}</button>
+              @if (logo()?.data_url) { <button type="button" class="light" (click)="removeLogo()">Retirer</button> }
+              <small class="muted">PNG ou JPEG, 2 Mo au plus. Enregistré tout de suite.</small>
+            </div>
+            <label class="field"><span>Site web (lien du logo)</span>
+              <input name="site" maxlength="200" [(ngModel)]="f.website" placeholder="www.entreprise.tn" /></label>
+            <label class="field"><span>Couleur du nom et des liens</span>
+              <input name="color" type="color" [(ngModel)]="f.accent_color" /></label>
+          </div>
+          @if (logoError()) { <p class="error" role="alert">{{ logoError() }}</p> }
+          @if (signature()) {
+            <div><h4>Aperçu de la signature</h4><app-email-frame [html]="signature()" title="Aperçu de la signature" [height]="190" /></div>
+          }
           <label class="field"><span>Adresse postale *</span><input name="addr" maxlength="300" [(ngModel)]="f.postal_address" dir="auto" /></label>
           <label class="field"><span>Mention de la source des données</span>
             <input name="sn" maxlength="300" [(ngModel)]="f.source_notice" dir="auto" />
@@ -73,6 +93,9 @@ export class MessagingPage {
   p = signal<SenderProfileOut | null>(null);
   error = signal('');
   saved = signal(false);
+  logo = signal<Logo | null>(null);
+  logoError = signal('');
+  signature = signal('');
   forbidden = '';
 
   constructor() {
@@ -80,9 +103,37 @@ export class MessagingPage {
       next: (r) => this.load(r),
       error: () => this.error.set('Impossible de charger le profil.'),
     });
+    this.api.logo().subscribe({ next: (l) => this.logo.set(l), error: () => this.logoError.set('Impossible de charger le logo.') });
   }
 
-  private load(r: SenderProfileOut) { this.p.set(r); this.forbidden = r.forbidden_words.join(', '); }
+  private load(r: SenderProfileOut) { this.p.set(r); this.forbidden = r.forbidden_words.join(', '); this.preview(); }
+
+  /** An unfinished field (a half-typed web address) just leaves the last preview in place. */
+  preview() {
+    const f = this.p();
+    if (f) this.api.previewSignature(f).subscribe({ next: (r) => this.signature.set(r.html), error: () => {} });
+  }
+  upload(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.logoError.set('');
+    this.api.saveLogo(file).subscribe({
+      next: (l) => { this.logo.set(l); this.preview(); },
+      error: (e) => this.logoError.set(
+        e.status === 403 ? 'Seul un manager ou un admin peut changer le logo.'
+          : e.status === 413 || e.error?.detail?.code === 'too_large' ? 'Image trop lourde : 2 Mo au plus.'
+            : e.status === 422 ? "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF."
+              : "Le logo n'a pas été enregistré. Réessayez dans un instant."),
+    });
+  }
+  removeLogo() {
+    this.logoError.set('');
+    this.api.deleteLogo().subscribe({
+      next: () => { this.logo.set(null); this.preview(); },
+      error: () => this.logoError.set("Le logo n'a pas été retiré."),
+    });
+  }
 
   save() {
     const f = this.p()!;
@@ -92,7 +143,7 @@ export class MessagingPage {
       next: (r) => { this.load(r); this.saved.set(true); },
       error: (e) => this.error.set(e.status === 403
         ? 'Seul un manager ou un admin peut modifier ce profil.'
-        : "Le profil n'a pas été enregistré. Vérifiez les champs (longueur entre 50 et 400 mots)."),
+        : "Le profil n'a pas été enregistré. Vérifiez les champs (longueur entre 50 et 400 mots, adresse du site web)."),
     });
   }
 }

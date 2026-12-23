@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { IconName } from '../shared/icon';
@@ -19,6 +20,38 @@ export const CONTACT_LABEL: Record<string, string> = {
   nominative: 'nominatif', generic: 'générique', personal: 'messagerie personnelle',
   mobile: 'mobile', fixed: 'fixe', other: 'autre',
 };
+
+const SENDING_ERRORS: Record<string, string> = {
+  login_refused: "Le serveur a refusé l'identifiant ou le mot de passe",
+  password_required: 'Saisissez le mot de passe de la boîte',
+  host_not_found: "Serveur d'envoi introuvable", host_not_allowed: "Ce serveur d'envoi n'est pas autorisé",
+  port_not_allowed: 'Utilisez le port 465 ou 587', connection_failed: "Le serveur d'envoi ne répond pas",
+  tls_failed: "La connexion sécurisée avec le serveur d'envoi a échoué", not_supported: "Le serveur n'accepte pas la connexion par mot de passe",
+  recipient_refused: "Le serveur a refusé l'adresse du destinataire", message_refused: "Le serveur a refusé le message",
+  delivery_unknown: "La connexion a été coupée pendant l'envoi : l'email est peut-être parti",
+  no_mailbox: "Connectez d'abord une boîte d'envoi", no_test_recipient: "Indiquez d'abord votre adresse de test dans « Boîte d'envoi »",
+  mailbox_reconnect: "Saisissez à nouveau le mot de passe de la boîte d'envoi",
+  test_recipient_is_prospect: "L'adresse de test appartient à un prospect : choisissez la vôtre",
+  test_limit: 'Trop de tests depuis hier, réessayez demain', empty: "L'objet ou le message est vide",
+  sending_off: 'Les envois sont désactivés', mode_not_live: "L'envoi aux entreprises est désactivé",
+  public_url: "L'adresse publique de l'application n'est pas configurée : le lien de désinscription ne marcherait pas",
+  already_contacted: 'Cette entreprise a déjà reçu un email', excluded: "Le destinataire est dans la liste d'exclusion",
+  lead_not_validated: "Le prospect n'est plus validé", draft_changed: "L'email a changé après la demande d'envoi",
+  too_late: "Trop tard : l'email est déjà parti",
+};
+/** Codes stored by the backend as "code" or "code: words of the mail server". */
+export function sendingReason(error: string): string {
+  const [code, ...rest] = error.split(': ');
+  return SENDING_ERRORS[code] ? SENDING_ERRORS[code] + (rest.length ? ` (${rest.join(': ')})` : '') : error;
+}
+export function sendingError(e: HttpErrorResponse): string {
+  const d = e.error?.detail;
+  if (d?.code) return sendingReason(d.detail ? `${d.code}: ${d.detail}` : d.code) + '.';
+  if (e.status === 403) return 'Votre rôle ne permet pas cette action.';
+  if (e.status === 422) return 'Vérifiez les champs : adresses email, serveur, limites et heures.';
+  return e.status === 409 ? "L'email a changé entre-temps. Rechargez la page avant de continuer."
+    : "L'opération a échoué. Réessayez dans un instant.";
+}
 
 export interface SourceInfo { key: string; label: string; icon: IconName; }
 const SOURCES: Record<string, Omit<SourceInfo, 'key'>> = {

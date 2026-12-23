@@ -42,12 +42,12 @@ export type Language = 'fr' | 'en' | 'ar';
 export interface SenderProfile {
   company_name: string; offer: string; value_proposition: string; call_to_action: string;
   tone: 'professional' | 'friendly' | 'direct'; default_language: Language;
-  signature: string; postal_address: string; source_notice: string;
+  signature: string; website: string; accent_color: string; postal_address: string; source_notice: string;
   forbidden_words: string[]; max_words: number;
 }
 export interface SenderProfileOut extends SenderProfile { missing_fields: string[]; ai_provider: string; }
 
-export type DraftStatus = 'pending' | 'draft' | 'approved' | 'rejected' | 'failed';
+export type DraftStatus = 'pending' | 'draft' | 'approved' | 'rejected' | 'failed' | 'sending' | 'sent';
 export interface DraftIssue { code: string; severity: 'block' | 'warn'; detail: string; }
 export interface Draft {
   id: string; list_id: string; lead_id: string; status: DraftStatus; version: number; language: Language;
@@ -64,3 +64,14 @@ export interface DraftPage { items: Draft[]; total: number; counts: Partial<Reco
 export interface DraftBatch {
   queued: number; already_drafted: number; drafted_in_other_list: number; without_email: number; over_limit: number;
 }
+
+export interface Logo { data_url: string | null; width: number | null; height: number | null; }
+export interface MailboxIn {
+  email: string; from_name: string; host: string; port: number; security: 'ssl' | 'starttls' | 'none'; username: string;
+  test_recipient: string | null; daily_limit: number; timezone: string; hour_start: number; hour_end: number;
+}
+export interface Sending {
+  mode: 'off' | 'test' | 'live'; live_blockers: string[]; sent_today: number;
+  mailbox: (MailboxIn & { paused: boolean; verified_at: string | null }) | null;
+}
+export interface Exclusion { id: string; value: string; reason: 'unsubscribed' | 'manual'; created_at: string; }

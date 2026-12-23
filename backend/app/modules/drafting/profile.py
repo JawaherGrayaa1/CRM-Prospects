@@ -3,6 +3,7 @@ Stored in tenants.settings["messaging"], one per tenant."""
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -28,6 +29,8 @@ class SenderProfile(BaseModel):
     tone: Tone = "professional"
     default_language: Language = "fr"
     signature: str = Field(default="", max_length=400)
+    website: str = Field(default="", max_length=200)  # the logo links to it
+    accent_color: str = Field(default="#315b91", pattern=r"^#[0-9a-fA-F]{6}$")
     postal_address: str = Field(default="", max_length=300)
     source_notice: str = Field(default="", max_length=300)  # empty = standard text
     forbidden_words: list[str] = Field(default_factory=list, max_length=50)
@@ -37,6 +40,15 @@ class SenderProfile(BaseModel):
     @classmethod
     def _clean(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(w.strip()[:60] for w in v if w.strip()))
+
+    @field_validator("website")
+    @classmethod
+    def _website(cls, v: str) -> str:
+        if v and not v.lower().startswith(("http://", "https://")):
+            v = f"https://{v}"
+        if v and not re.fullmatch(r"https?://[^\s\"'<>]+", v, re.I):
+            raise ValueError("not a web address")
+        return v
 
     def missing(self) -> list[str]:
         return [f for f in REQUIRED if not getattr(self, f)]

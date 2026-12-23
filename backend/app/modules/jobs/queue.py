@@ -99,3 +99,28 @@ async def mark_failed(session: AsyncSession, job: dict, error: str) -> bool:
         values |= {"status": "failed", "finished_at": datetime.now(UTC)}
     await session.execute(update(Job).where(Job.id == job["id"]).values(**values))
     return retry
+
+
+class Defer(Exception):
+    """Raised by a handler that is not allowed to run yet: try again at `until`. Unlike a
+    failure, it does not use up an attempt."""
+
+    def __init__(self, until: datetime, reason: str):
+        super().__init__(reason)
+        self.until = until
+        self.reason = reason
+
+
+async def defer(session: AsyncSession, job: dict, d: Defer) -> None:
+    await session.execute(
+        update(Job)
+        .where(Job.id == job["id"])
+        .values(
+            status="queued",
+            run_after=d.until,
+            attempts=job["attempts"] - 1,
+            locked_by=None,
+            locked_until=None,
+            progress={"waiting": d.reason},
+        )
+    )

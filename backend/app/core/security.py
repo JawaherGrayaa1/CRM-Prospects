@@ -76,5 +76,12 @@ def require_writer(p: Annotated[Principal, Depends(current_principal)]) -> Princ
     return p
 
 
+def require_manager(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
+    if not {"admin", "manager"} & set(p.roles):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a manager or admin can change this")
+    return p
+
+
 CurrentPrincipal = Annotated[Principal, Depends(current_principal)]
 Writer = Annotated[Principal, Depends(require_writer)]
+Manager = Annotated[Principal, Depends(require_manager)]

@@ -6,7 +6,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, Integer, SmallInteger, String, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    Integer,
+    LargeBinary,
+    SmallInteger,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -176,6 +186,65 @@ class EmailDraft(Base):
     reviewed_by: Mapped[str | None] = mapped_column(Text)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SenderLogo(Base):
+    __tablename__ = "sender_logos"
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, primary_key=True, **_tenant)
+    png: Mapped[bytes] = mapped_column(LargeBinary)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Mailbox(Base):
+    __tablename__ = "mailboxes"
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, primary_key=True, **_tenant)
+    email: Mapped[str] = mapped_column(Text)
+    from_name: Mapped[str] = mapped_column(Text, default="")
+    host: Mapped[str] = mapped_column(Text)
+    port: Mapped[int] = mapped_column(Integer)
+    security: Mapped[str] = mapped_column(Text)
+    username: Mapped[str] = mapped_column(Text)
+    password_enc: Mapped[str] = mapped_column(Text)
+    test_recipient: Mapped[str | None] = mapped_column(Text)
+    daily_limit: Mapped[int] = mapped_column(Integer, default=40)
+    timezone: Mapped[str] = mapped_column(Text, default="Africa/Tunis")
+    hour_start: Mapped[int] = mapped_column(SmallInteger, default=8)
+    hour_end: Mapped[int] = mapped_column(SmallInteger, default=18)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EmailExclusion(Base):
+    __tablename__ = "email_exclusions"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    value: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EmailSend(Base):
+    __tablename__ = "email_sends"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    kind: Mapped[str] = mapped_column(Text)
+    draft_id: Mapped[UUID | None] = mapped_column(PGUUID)
+    draft_version: Mapped[int] = mapped_column(Integer)
+    company_id: Mapped[UUID | None] = mapped_column(PGUUID)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    from_email: Mapped[str | None] = mapped_column(Text)
+    to_email: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(Text)
+    message_id: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

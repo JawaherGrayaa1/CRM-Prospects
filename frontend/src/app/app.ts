@@ -29,6 +29,7 @@ const NARROW = '(max-width: 960px)';
               <a routerLink="/icps" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="target" />Profils cibles</a>
               <a routerLink="/lists" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="list" />Listes de prospects</a>
               <a routerLink="/settings/messaging" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="sender" />Profil d'expéditeur</a>
+              <a routerLink="/settings/mailbox" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="send" />Boîte d'envoi</a>
             }
           </nav>
         </aside>
