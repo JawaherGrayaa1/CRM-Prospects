@@ -309,6 +309,9 @@ async def test_web_results_join_the_list(client):
     assert web["dropped"] == {"off_target": 1, "blocked_by_robots": 1}
     assert got["stats"]["candidates_by_source"]["web"] == 2
     assert got["stats"]["web_only_companies"] == 1
+    # Both passes: 4 sites from the web (1 refused), then Kantaoui's from the database
+    assert got["stats"]["websites_to_read"] == 1
+    assert got["websites"] == {"found": 5, "read": 4, "emails": 1}
     assert "https://palm.tn/" in FakeReader.calls  # homepage, not the deep link
 
     palm = leads["Hôtel Palm Beach"]
@@ -328,7 +331,9 @@ async def test_web_results_join_the_list(client):
 
     # A second search reuses the site it read a moment ago
     FakeReader.calls.clear()
-    _, again = await once()
+    got, again = await once()
+    assert got["stats"]["web_search"]["emails"] == 0  # nothing new was read...
+    assert got["websites"]["emails"] == 1  # ...but the list does have the email
     assert "https://palm.tn/" not in FakeReader.calls
     assert again["Hôtel Palm Beach"]["company"]["id"] == palm["company"]["id"]
 
@@ -343,6 +348,8 @@ async def test_engine_failure_keeps_database_results(client):
 
 async def test_web_alone_and_not_configured(client, monkeypatch):
     got, leads = await (await run(client, "web-only", FakeEngine(HITS), sources=["web"]))()
+    assert got["stats"]["websites_to_read"] == 0
+    assert got["websites"] == {"found": 4, "read": 3, "emails": 1}
     assert "Hôtel Palm Beach" in leads and "sources_not_loaded" not in got["stats"]
     monkeypatch.setattr(get_settings(), "web_search_provider", "none")
     got, _ = await (await run(client, "web-off", None))()

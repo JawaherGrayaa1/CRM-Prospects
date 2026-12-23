@@ -65,10 +65,12 @@ const STAGES: Record<string, string> = {
         <div class="card stats">
           <div><b>{{ l.stats['candidates'] ?? 0 | number }}</b><span>candidats</span></div>
           <div><b>{{ l.stats['merged_companies'] ?? 0 | number }}</b><span>entreprises uniques</span></div>
-          <div><b>{{ l.stats['websites_read_ok'] ?? 0 }}/{{ l.stats['websites_to_read'] ?? 0 }}</b><span>sites lus</span></div>
-          <div><b>{{ l.stats['emails_found_on_websites'] ?? 0 }}</b><span>emails trouvés sur les sites</span></div>
           @if (l.stats['web_search']; as w) {
-            <div><b>{{ w.companies ?? 0 }}/{{ w.sites ?? 0 }}</b><span>sites retenus par la recherche web ({{ w.emails ?? 0 }} emails)</span></div>
+            <div><b>{{ w.companies ?? 0 | number }}</b><span>entreprises trouvées par la recherche web</span></div>
+          }
+          @if (l.websites; as w) {
+            <div><b>{{ w.read | number }}</b><span>sites web lus, sur {{ w.found | number }} trouvés</span></div>
+            <div><b>{{ w.emails | number }}</b><span>emails trouvés sur ces sites</span></div>
           }
           <div><b>{{ l.stats['ai_scored'] ?? 0 }}</b><span>évalués par l'IA</span></div>
           <div><b>{{ l.stats['leads'] ?? 0 | number }}</b><span>prospects classés</span></div>

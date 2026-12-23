@@ -111,6 +111,14 @@ class JobOut(_ORM):
     last_error: str | None
 
 
+class WebsiteCounts(BaseModel):
+    """Company websites of a list, whichever stage read them."""
+
+    found: int
+    read: int
+    emails: int
+
+
 class LeadListOut(_ORM):
     id: UUID
     icp_id: UUID
@@ -125,6 +133,7 @@ class LeadListOut(_ORM):
     completed_at: datetime | None
     job: JobOut | None = None
     counts: dict[str, int] = {}
+    websites: WebsiteCounts | None = None  # only when one list is fetched
 
 
 class ContactOut(_ORM):
