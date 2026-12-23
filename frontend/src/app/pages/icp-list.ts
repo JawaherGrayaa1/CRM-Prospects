@@ -8,10 +8,11 @@ import { Icp } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
+import { TagList } from '../shared/tag-list';
 
 @Component({
   selector: 'app-icp-list',
-  imports: [RouterLink, DatePipe, DecimalPipe, Icon, PageHead],
+  imports: [RouterLink, DatePipe, DecimalPipe, Icon, PageHead, TagList],
   template: `
     <app-page-head [trail]="[{ label: 'Profils cibles' }]" />
 
@@ -46,19 +47,19 @@ import { PageHead } from '../shared/page-head';
     </div>
     @if (deleted(); as name) { <div class="note" role="status"><app-icon name="info" /><span>Le profil « <bdi>{{ name }}</bdi> » a été supprimé.</span></div> }
     <div class="card"><div class="table-wrap">
-      <table class="table">
-        <thead><tr><th class="start profile">Profil</th><th>Secteurs</th><th>Gouvernorats</th><th>Mots-clés</th><th>Modifié le</th><th>Actions</th></tr></thead>
+      <table class="table profiles">
+        <thead><tr><th class="profile">Profil</th><th>Secteurs</th><th>Gouvernorats</th><th>Mots-clés</th><th>Modifié le</th><th class="end">Actions</th></tr></thead>
         <tbody>
           @for (i of icps(); track i.id) {
             <tr>
-              <td class="start"><a [routerLink]="['/icps', i.id]" dir="auto">{{ i.name }}</a>
-                @if (i.description) { <br /><small dir="auto">{{ i.description }}</small> }</td>
-              <td>@for (s of i.sectors; track s) { <span class="tag">{{ labels.sector(s) }}</span> } @empty { Tous }</td>
-              <td>@for (g of i.governorates; track g) { <span class="tag">{{ labels.governorate(g) }}</span> } @empty { Toute la Tunisie }</td>
-              <td>@for (k of i.keywords; track k) { <span class="tag" dir="auto">{{ k }}</span> } @empty { --- }</td>
-              <td class="nowrap">{{ i.updated_at | date: 'dd-MM-yyyy' }}</td>
+              <td><a class="name" [routerLink]="['/icps', i.id]" dir="auto">{{ i.name }}</a>
+                @if (i.description) { <small class="about" dir="auto" [title]="i.description">{{ i.description }}</small> }</td>
+              <td>@if (i.sectors.length) { <app-tag-list label="secteurs" [items]="sectors(i)" /> } @else { <span class="muted">Tous</span> }</td>
+              <td>@if (i.governorates.length) { <app-tag-list label="gouvernorats" [items]="governorates(i)" /> } @else { <span class="muted">Toute la Tunisie</span> }</td>
+              <td>@if (i.keywords.length) { <app-tag-list label="mots-clés" [max]="2" [items]="i.keywords" /> } @else { <span class="muted">---</span> }</td>
+              <td class="nowrap">{{ i.updated_at | date: 'dd-MM-yyyy' }}<br /><small>{{ i.updated_at | date: 'HH:mm' }}</small></td>
               <td><div class="actions">
-                <button type="button" class="primary run" (click)="run(i)" [disabled]="busy() === i.id"><app-icon name="play" />Lancer</button>
+                <button type="button" class="run" (click)="run(i)" [disabled]="busy() === i.id" [attr.aria-label]="'Lancer ' + i.name"><app-icon name="play" />Lancer</button>
                 <a class="button act" [routerLink]="['/icps', i.id]" title="Modifier" [attr.aria-label]="'Modifier ' + i.name"><app-icon name="edit" /></a>
                 <button type="button" class="act" (click)="askDelete(i)" title="Supprimer" [attr.aria-label]="'Supprimer ' + i.name"><app-icon name="trash" /></button>
               </div></td>
@@ -105,6 +106,9 @@ export class IcpListPage {
     });
     this.api.sourceStats().subscribe((r) => this.stats.set(r));
   }
+
+  sectors(i: Icp) { return i.sectors.map((s) => this.labels.sector(s)); }
+  governorates(i: Icp) { return i.governorates.map((g) => this.labels.governorate(g)); }
 
   run(i: Icp) {
     this.busy.set(i.id);
