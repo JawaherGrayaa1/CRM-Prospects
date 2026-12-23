@@ -49,6 +49,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/leads/pipeline.py` | the lead-list job: search → resolve → enrich → score → publish |
 | `modules/drafting/` | sender profile, email writer (LLM or template), guardrails, the draft job |
 | `modules/sending/` | logo, HTML email, SMTP, limits, exclusion list, the send job |
+| `modules/replies/` | reading the mailbox (IMAP), matching replies to sent emails, sorting, bounces |
 | `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
 | `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
 | `api/` | REST routes and schemas |
@@ -183,6 +184,25 @@ server changes. SMTP hosts must be public addresses on port 465 or 587. Unsubscr
 signed; opening one only asks for confirmation, since mail scanners open links, while the
 button and the RFC 8058 one-click request exclude the address at once.
 
+**D13. Replies: read only what answers us, change nothing in the mailbox.** The mailbox is a
+person's own, so it is opened read-only (`EXAMINE`, `BODY.PEEK`): nothing is marked as read,
+moved or deleted. Before anything was sent it is not opened at all. For each new message only
+seven headers are fetched. A message is opened if it refers to one of our Message-IDs, comes
+from an address we wrote to, or comes from a mail robot, and it is stored only if it really
+belongs to one of our emails: by reference, by our signed unsubscribe link in the quote (some
+servers rewrite Message-ID), or by sender plus subject. Quoted text is removed first, because
+it contains our own "unsubscribe". Clear cases (bounces, automatic answers, short "leave me
+alone" messages) are decided by code and take effect at once; the rest goes to the LLM, which
+can only pick one word of a closed list, or to simple phrases when no LLM is set. A person can
+change any answer, and undoing an "unsubscribe" removes the exclusion it caused. A hard bounce
+marks the address invalid; policy refusals and full mailboxes do not. Above 3% of wrong
+addresses over 30 days (and at least 3) the mailbox is suspended (EF-52). Replies to a test
+email have no effect on the company. One endless job per mailbox reads it every two minutes
+(`Defer`, so no row piles up) and workers recreate it if it is ever missing. An IMAP server is
+checked like an SMTP one: public address, port 993, password typed again when it changes. Reply
+texts are stored in clear like drafts; the spec asks for encryption at rest, which the
+production database has to provide.
+
 ## Data sources
 
 | Source | What it gives | Licence | How it gets in |
@@ -213,8 +233,7 @@ point-in-polygon on OSM admin boundaries.
 ## Next steps
 
 1. Rest of the sending stage: Google and Microsoft OAuth, SPF/DKIM/DMARC checks, several
-   mailboxes, replies and bounces, follow-ups, the AI agent (EF-02, EF-06, EF-40, EF-46,
-   EF-52, EF-54, EF-60).
+   mailboxes, follow-ups, the AI agent (EF-02, EF-06, EF-40, EF-46, EF-54).
 2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the ERP mock for its REST API.
 3. Email verification provider (valid / risky / invalid) before any sending.
 4. Credits enforcement on the usage ledger, per-plan feature flags.

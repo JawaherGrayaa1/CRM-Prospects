@@ -11,6 +11,7 @@ import asyncio
 import os
 import signal
 import socket
+import time
 import traceback
 from collections.abc import Awaitable, Callable
 from uuid import UUID
@@ -23,6 +24,7 @@ from app.core.logging import configure_logging, get_logger
 from app.modules.drafting.service import generate_draft, mark_draft_failed
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
+from app.modules.replies import service as replies
 from app.modules.sending.service import mark_send_failed, send_queued
 
 log = get_logger("worker")
@@ -54,16 +56,34 @@ async def _send_email_failed(tenant_id: UUID, payload: dict, error: str) -> None
     await mark_send_failed(tenant_id, UUID(payload["send_id"]), error)
 
 
+async def _read_replies(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await replies.read_replies(tenant_id)
+
+
+async def _sort_reply(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await replies.sort_reply(tenant_id, UUID(payload["reply_id"]))
+
+
+async def _sort_reply_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await replies.sort_failed(tenant_id, UUID(payload["reply_id"]), error)
+
+
 HANDLERS: dict[str, Handler] = {
     "build_lead_list": _build_list,
     "draft_email": _draft_email,
     "send_email": _send_email,
+    "read_replies": _read_replies,
+    "sort_reply": _sort_reply,
 }
 ON_FINAL_FAILURE = {
     "build_lead_list": _build_list_failed,
     "draft_email": _draft_email_failed,
     "send_email": _send_email_failed,
+    "sort_reply": _sort_reply_failed,
 }
+
+
+ENSURE_READERS_EVERY_S = 30
 
 
 class Worker:
@@ -120,8 +140,13 @@ class Worker:
 
     async def run(self) -> None:
         log.info("worker.started", worker_id=self.worker_id)
+        next_ensure = 0.0
         while not self._stop.is_set():
             try:
+                if time.monotonic() >= next_ensure:
+                    next_ensure = time.monotonic() + ENSURE_READERS_EVERY_S
+                    async with system_session() as s:
+                        await replies.ensure_readers(s)
                 worked = await self.run_once()
             except Exception as e:  # DB blip: back off, don't die
                 log.error("worker.loop_error", error=repr(e))

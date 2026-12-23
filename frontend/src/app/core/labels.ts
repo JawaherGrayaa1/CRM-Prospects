@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { IconName } from '../shared/icon';
-import { Lead, LeadList, LeadStatus } from './models';
+import { Lead, LeadList, LeadStatus, ReplyCategory } from './models';
 
 export const LIST_STATUS: Record<LeadList['status'], string> = {
   queued: 'En attente', running: 'En cours', completed: 'Terminée', failed: 'Échec', cancelled: 'Annulée',
@@ -38,7 +38,20 @@ export const SENDING_ERRORS: Record<string, string> = {
   lead_not_validated: "Le prospect n'est plus validé", draft_changed: "L'email a changé après la demande d'envoi",
   sending: "L'envoi de cet email est déjà prévu", wrong_recipient: "L'adresse du destinataire a changé : relisez l'email avant de l'envoyer",
   profile_incomplete: "Complétez d'abord votre profil d'expéditeur", guardrails: "Corrigez les points signalés en rouge avant d'approuver l'email",
+  bounce_is_final: "Un email non remis ne peut pas être reclassé",
   too_late: "Trop tard : l'email est déjà parti",
+};
+export const REPLY_CATEGORY: Record<ReplyCategory, string> = {
+  interested: 'Intéressé', not_now: 'Pas maintenant', wrong_person: 'Mauvais contact', other: 'À lire',
+  refused: 'Refus', unsubscribe: 'Désinscription', absent: 'Absent', bounce: 'Non remis',
+};
+/** Why the mailbox could not be read for replies. */
+export const READING_ERRORS: Record<string, string> = {
+  login_refused: "La boîte email refuse la lecture des réponses : vérifiez le mot de passe et que l'accès IMAP est autorisé",
+  mailbox_reconnect: "Saisissez à nouveau le mot de passe de la boîte d'envoi pour lire les réponses",
+  host_not_found: 'Serveur de réception introuvable', host_not_allowed: "Ce serveur de réception n'est pas autorisé",
+  port_not_allowed: "Ce serveur de réception n'est pas autorisé",
+  connection_failed: 'Le serveur de réception ne répond pas', tls_failed: 'La connexion sécurisée avec le serveur de réception a échoué',
 };
 /** For the codes stored by the backend as "code" or "code: words of the mail server".
  *  Those words are technical English, so only the code is explained. */

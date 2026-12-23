@@ -3,22 +3,23 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
 import { errorMessage } from '../core/errors';
+import { READING_ERRORS } from '../core/labels';
 import { Exclusion, MailboxIn, Sending } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 
-const PROVIDERS: Record<string, { label: string; host: string; port: number; security: MailboxIn['security']; help: string }> = {
+const PROVIDERS: Record<string, { label: string; host: string; imap: string | null; port: number; security: MailboxIn['security']; help: string }> = {
   gmail: {
-    label: 'Gmail / Google Workspace', host: 'smtp.gmail.com', port: 465, security: 'ssl',
+    label: 'Gmail / Google Workspace', host: 'smtp.gmail.com', imap: 'imap.gmail.com', port: 465, security: 'ssl',
     help: "Utilisez un mot de passe d'application, pas votre mot de passe habituel. Il se crée dans votre compte Google une fois la validation en deux étapes activée.",
   },
   microsoft: {
-    label: 'Microsoft 365', host: 'smtp.office365.com', port: 587, security: 'starttls',
-    help: "Microsoft désactive progressivement la connexion par mot de passe. Votre administrateur doit autoriser « SMTP AUTH » pour cette boîte ; sinon la connexion sera refusée.",
+    label: 'Microsoft 365', host: 'smtp.office365.com', imap: 'outlook.office365.com', port: 587, security: 'starttls',
+    help: "Microsoft désactive progressivement la connexion par mot de passe. Votre administrateur doit autoriser « SMTP AUTH » pour cette boîte ; sinon la connexion sera refusée. La lecture des réponses n'est pas encore possible avec Microsoft 365.",
   },
   other: {
-    label: 'Autre hébergeur', host: '', port: 465, security: 'ssl',
+    label: 'Autre hébergeur', host: '', imap: null, port: 465, security: 'ssl',
     help: "Votre hébergeur indique le serveur d'envoi (SMTP) dans son aide. Le mot de passe est celui de la boîte email.",
   },
 };
@@ -36,7 +37,8 @@ const PROVIDERS: Record<string, { label: string; host: string; port: number; sec
         <div class="note"><app-icon name="info" /><span>Tout envoi est désactivé sur cette installation.</span></div>
       } @else if (s.mailbox) {
         <div class="note" [class.error]="s.mailbox.paused"><app-icon name="info" />
-          <span>@if (s.mailbox.paused) { <b>Envois arrêtés.</b> Rien ne part vers les entreprises. }
+          <span>@if (s.mailbox.paused_reason === 'bounce_rate') { <b>Envois arrêtés automatiquement.</b> Trop d'adresses étaient fausses, ce qui nuit à la réputation de votre boîte. Vérifiez vos prochains destinataires avant de reprendre. }
+            @else if (s.mailbox.paused) { <b>Envois arrêtés.</b> Rien ne part vers les entreprises. }
             @else { <b>Envoi aux entreprises activé.</b> {{ s.sent_today }} sur {{ s.mailbox.daily_limit }} aujourd'hui. }</span>
           <span class="spacer"></span>
           <button type="button" [class.danger]="!s.mailbox.paused" [disabled]="busy()" (click)="pause(!s.mailbox!.paused)">
@@ -74,8 +76,16 @@ const PROVIDERS: Record<string, { label: string; host: string; port: number; sec
               <label class="field"><span>Identifiant</span>
                 <input name="user" [(ngModel)]="m.username" autocomplete="off" [placeholder]="m.email" />
                 <small>Laissez vide si c'est l'adresse email.</small></label>
+              <label class="field"><span>Serveur de réception (IMAP)</span>
+                <input name="imap" [(ngModel)]="m.imap_host" placeholder="mail.votre-domaine.tn" />
+                <small>Pour relever les réponses. Laissez vide pour ne pas les lire.</small></label>
             }
           </div>
+          @if (s.mailbox) {
+            @if (!s.mailbox.imap_host) { <p class="muted">Les réponses à vos emails ne sont pas relevées.</p> }
+            @else if (s.mailbox.sync_error) { <p class="error">{{ readingError(s.mailbox.sync_error) }}. Les envois fonctionnent.</p> }
+            @else { <p class="muted">Les réponses à vos emails sont relevées dans cette boîte, toutes les deux minutes environ. Vos autres messages ne sont ni enregistrés ni modifiés.</p> }
+          }
         </div>
 
         <div class="section-head"><div><h2>Emails de test</h2>
@@ -120,7 +130,7 @@ const PROVIDERS: Record<string, { label: string; host: string; port: number; sec
             <thead><tr><th class="start">Adresse ou domaine</th><th>Raison</th><th>Depuis</th><th>Actions</th></tr></thead>
             <tbody>@for (e of exclusions(); track e.id) {
               <tr><td class="start">{{ e.value }}</td>
-                <td>{{ e.reason === 'unsubscribed' ? 'Désinscription' : 'Ajout manuel' }}</td>
+                <td>{{ e.reason === 'unsubscribed' ? 'Désinscription' : e.reason === 'reply' ? 'Demande par réponse' : 'Ajout manuel' }}</td>
                 <td>{{ e.created_at | date: 'dd/MM/yyyy' }}</td>
                 <td>@if (e.reason === 'manual') {
                   <button type="button" class="act" [attr.aria-label]="'Retirer ' + e.value" title="Retirer" (click)="include(e)"><app-icon name="trash" /></button>
@@ -148,6 +158,7 @@ export class MailboxPage {
   excludeValue = '';
   m: MailboxIn = {
     email: '', from_name: '', host: 'smtp.gmail.com', port: 465, security: 'ssl', username: '',
+    imap_host: 'imap.gmail.com', imap_port: 993,
     test_recipient: null, daily_limit: 40, timezone: 'Africa/Tunis', hour_start: 8, hour_end: 18,
   };
 
@@ -158,10 +169,12 @@ export class MailboxPage {
 
   help() { return PROVIDERS[this.provider].help; }
 
+  readingError(code: string) { return READING_ERRORS[code] ?? "Les réponses n'ont pas pu être lues"; }
+
   private load(s: Sending) {
     this.sending.set(s);
     if (!s.mailbox) return;
-    const { paused, verified_at, ...m } = s.mailbox;
+    const { paused, paused_reason, verified_at, synced_at, sync_error, ...m } = s.mailbox;
     this.m = { ...m, username: m.username === m.email ? '' : m.username };
     this.provider = Object.keys(PROVIDERS).find((k) => PROVIDERS[k].host === m.host) ?? 'other';
     this.custom = m.security === 'none';
@@ -170,7 +183,7 @@ export class MailboxPage {
   }
   applyProvider() {
     const p = PROVIDERS[this.provider];
-    this.m = { ...this.m, host: p.host, port: p.port, security: p.security };
+    this.m = { ...this.m, host: p.host, port: p.port, security: p.security, imap_host: p.imap, imap_port: 993 };
     this.portChoice = String(p.port);
     this.custom = false;
   }
@@ -182,7 +195,7 @@ export class MailboxPage {
     }
     const username = (this.provider === 'other' && this.m.username.trim()) || this.m.email;
     this.busy.set(true); this.saved.set(false);
-    this.api.saveMailbox({ ...this.m, username, test_recipient: this.m.test_recipient?.trim() || null, password: this.password || undefined }).subscribe({
+    this.api.saveMailbox({ ...this.m, username, imap_host: this.m.imap_host?.trim() || null, test_recipient: this.m.test_recipient?.trim() || null, password: this.password || undefined }).subscribe({
       next: (s) => { this.busy.set(false); this.password = ''; this.load(s); this.saved.set(true); },
       error: (e) => { this.busy.set(false); this.toasts.error(errorMessage(e)); },
     });

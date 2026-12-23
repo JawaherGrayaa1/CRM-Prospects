@@ -70,10 +70,26 @@ export interface Logo { data_url: string | null; width: number | null; height: n
 export interface SignatureFile { active: boolean; warnings: string[]; }
 export interface MailboxIn {
   email: string; from_name: string; host: string; port: number; security: 'ssl' | 'starttls' | 'none'; username: string;
+  imap_host: string | null; imap_port: number;
   test_recipient: string | null; daily_limit: number; timezone: string; hour_start: number; hour_end: number;
 }
 export interface Sending {
   mode: 'off' | 'test' | 'live'; live_blockers: string[]; sent_today: number;
-  mailbox: (MailboxIn & { paused: boolean; verified_at: string | null }) | null;
+  mailbox: (MailboxIn & {
+    paused: boolean; paused_reason: string | null; verified_at: string | null; synced_at: string | null; sync_error: string | null;
+  }) | null;
 }
-export interface Exclusion { id: string; value: string; reason: 'unsubscribed' | 'manual'; created_at: string; }
+export interface Exclusion { id: string; value: string; reason: 'unsubscribed' | 'manual' | 'reply'; created_at: string; }
+
+export type ReplyCategory = 'interested' | 'not_now' | 'wrong_person' | 'refused' | 'unsubscribe' | 'absent' | 'bounce' | 'other';
+export interface Reply {
+  id: string; test: boolean; company_id: string | null; company_name: string | null; list_id: string | null;
+  from_email: string; from_name: string; subject: string; body: string; attachments: string[]; received_at: string;
+  category: ReplyCategory | null; category_source: 'ai' | 'rules' | 'person' | null; bounce: 'hard' | 'soft' | 'blocked' | null;
+  handled_at: string | null; handled_by: string | null;
+  sent_to: string; sent_subject: string; sent_body: string | null; sent_at: string | null;
+}
+export interface ReplyPage {
+  items: Reply[]; total: number; counts: Partial<Record<ReplyCategory, number>>; todo: number;
+  reading: boolean; mailbox: string | null; synced_at: string | null; sync_error: string | null; ai: boolean;
+}

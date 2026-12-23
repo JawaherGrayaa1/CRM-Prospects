@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ErrorHandler, Injectable, inject } from '@angular/core';
-import { SENDING_ERRORS } from './labels';
+import { READING_ERRORS, SENDING_ERRORS } from './labels';
 import { Toasts } from './toasts';
 
 /** What the user calls each field of the API. */
@@ -16,7 +16,7 @@ const FIELDS: Record<string, string> = {
   max_words: 'Longueur maximale (mots)',
   // mailbox
   from_name: 'Nom affiché', host: "Serveur d'envoi", port: 'Port et sécurité', username: 'Identifiant',
-  password: 'Mot de passe', test_recipient: 'Votre adresse de test', daily_limit: 'Emails par jour',
+  password: 'Mot de passe', imap_host: 'Serveur de réception', test_recipient: 'Votre adresse de test', daily_limit: 'Emails par jour',
   hour_start: 'À partir de (heure)', hour_end: "Jusqu'à (heure)", timezone: 'Fuseau horaire', value: 'Adresse ou domaine',
   // emails and login
   subject: 'Objet', body: 'Message', to_email: 'À', instructions: 'Consigne',
@@ -55,6 +55,8 @@ export function errorMessage(e: unknown, byStatus: Record<number, string> = {}):
   const detail = e instanceof HttpErrorResponse ? e.error?.detail : undefined;
   if (Array.isArray(detail) && detail.length) return [...new Set((detail as FieldError[]).map(fieldMessage))].join('\n');
   if (SENDING_ERRORS[detail?.code]) return SENDING_ERRORS[detail.code] + '.';
+  const reading = String(detail?.code ?? '').match(/^read_(.+)$/)?.[1];
+  if (reading) return (READING_ERRORS[reading] ?? "La boîte email n'a pas pu être lue. Réessayez dans un instant") + '.';
   if (byStatus[status]) return byStatus[status];
   switch (status) {
     case 0: return 'Connexion au serveur impossible. Vérifiez votre connexion Internet, puis réessayez.';

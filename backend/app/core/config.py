@@ -85,6 +85,7 @@ class Settings(BaseSettings):
     sending_gap_min_s: int = 60  # random pause between two emails of a tenant
     sending_gap_max_s: int = 240
     test_sends_per_day: int = 50
+    reply_check_interval_s: int = 120  # how often each mailbox is read for replies
 
     # Worker
     worker_poll_interval_s: float = 1.0
