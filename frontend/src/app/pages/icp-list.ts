@@ -65,7 +65,7 @@ import { TagList } from '../shared/tag-list';
               </div></td>
             </tr>
           } @empty {
-            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucun profil. Créez-en un pour lancer une recherche de prospects.' : failed() ? 'Les profils n\'ont pas pu être chargés. Rechargez la page.' : 'Chargement…' }}</td></tr>
+            <tr><td colspan="6" class="empty" [class.no-picture]="!loaded()">{{ loaded() ? 'Aucun profil. Créez-en un pour lancer une recherche de prospects.' : failed() ? "Les profils n'ont pas pu être chargés. Rechargez la page." : 'Chargement…' }}</td></tr>
           }
         </tbody>
       </table>

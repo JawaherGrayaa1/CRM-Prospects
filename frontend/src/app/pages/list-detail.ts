@@ -150,7 +150,7 @@ const STAGES: Record<string, string> = {
                     </td></tr>
                   }
                 } @empty {
-                  <tr><td colspan="9" class="empty">{{ loaded() ? 'Aucune donnée disponible dans le tableau' : 'Chargement…' }}</td></tr>
+                  <tr><td colspan="9" class="empty" [class.no-picture]="!loaded()">{{ loaded() ? 'Aucune donnée disponible dans le tableau' : 'Chargement…' }}</td></tr>
                 }
               </tbody>
             </table>

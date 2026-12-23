@@ -15,7 +15,7 @@ const NARROW = '(max-width: 960px)';
     @if (auth.session(); as s) {
       <div class="shell" [class.nav-closed]="!navOpen()">
         <aside class="sidebar" id="sidebar" [attr.inert]="navOpen() ? null : ''">
-          <a class="logo" routerLink="/"><img src="wind-erp-logo.png" width="118" height="48" alt="Wind ERP" /></a>
+          <a class="logo" routerLink="/"><img src="wind-erp-logo.svg" width="150" height="50" alt="Wind ERP" /></a>
           <div class="account">
             <span class="avatar big" aria-hidden="true">{{ initials() }}</span>
             <b dir="auto">{{ s.tenantName }}</b>

@@ -32,7 +32,7 @@ import { PageHead } from '../shared/page-head';
               <td><span class="pill" [class]="l.status">{{ statusLabel[l.status] }}</span></td>
             </tr>
           } @empty {
-            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucune liste. Lancez une recherche depuis un profil cible.' : failed() ? 'Les listes n\'ont pas pu être chargées. Rechargez la page.' : 'Chargement…' }}</td></tr>
+            <tr><td colspan="6" class="empty" [class.no-picture]="!loaded()">{{ loaded() ? 'Aucune liste. Lancez une recherche depuis un profil cible.' : failed() ? "Les listes n'ont pas pu être chargées. Rechargez la page." : 'Chargement…' }}</td></tr>
           }
         </tbody>
       </table>
