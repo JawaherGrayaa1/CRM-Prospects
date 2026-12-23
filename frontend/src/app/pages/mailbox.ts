@@ -136,7 +136,7 @@ const PROVIDERS: Record<string, { label: string; host: string; imap: string | nu
                   <button type="button" class="act" [attr.aria-label]="'Retirer ' + e.value" title="Retirer" (click)="include(e)"><app-icon name="trash" /></button>
                 }</td></tr>
             }</tbody></table></div>
-        } @else { <p class="muted after">Aucune exclusion.</p> }
+        } @else { <p class="muted empty">Aucune exclusion.</p> }
       </div>
     } @else if (error()) { <div class="note error" role="alert">{{ error() }}</div> }
   `,

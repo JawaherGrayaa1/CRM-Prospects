@@ -11,7 +11,7 @@ import { Toasts } from '../core/toasts';
   imports: [FormsModule],
   template: `
     <div class="login"><div class="login-box">
-        <img src="wind-erp-logo.png" width="118" height="48" alt="Wind ERP" />
+        <img src="wind-erp-logo.svg" width="150" height="50" alt="Wind ERP" />
       <div class="card">
         <h1>Connexion</h1>
         <p class="muted">Mode développement. En production, la connexion vient du SSO de Wind ERP.

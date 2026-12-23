@@ -28,7 +28,7 @@ ul { margin: 0; padding-inline-start: 18px; }
 .nav-closed .sidebar { visibility: hidden; }
 .content { grid-column: 2; min-width: 0; }
 .scrim { display: none; }
-.logo { display: block; width: 118px; margin: 44px auto 0; img { display: block; } }
+.logo { display: block; width: 150px; margin: 44px auto 0; img { display: block; } }
 .account { display: flex; flex-direction: column; align-items: center; padding: 44px 16px 28px; font-size: 13px; color: #94a3b8;
   b { margin-top: 20px; color: #fff; font-weight: 500; } span { overflow-wrap: anywhere; } }
 .avatar { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%;
@@ -60,7 +60,9 @@ main { padding: 44px 40px 64px; }
   &.error { border-color: #fecaca; background: #fef2f2; } }
 .muted { color: var(--muted); }
 .error { color: var(--ko); } .warn { color: var(--warn); } .ok { color: var(--ok); }
-.empty { padding: 48px 16px !important; text-align: center; }
+.empty { padding: 40px 16px !important; text-align: center !important;
+  /* The picture means "nothing here", so not while loading or after an error. */
+  &:not(.no-picture)::before { content: ""; display: block; height: 140px; margin-bottom: 16px; background: url("/empty-table.svg") center / contain no-repeat; } }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 24px 16px; align-items: start; }
 .stack { display: grid; gap: 24px; }

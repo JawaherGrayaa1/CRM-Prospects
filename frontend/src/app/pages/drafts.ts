@@ -85,7 +85,7 @@ const ISSUES: Record<string, string> = {
                     @else if (d.issues.length) { <span class="warn">· à vérifier</span> }</small></span>
                 <span class="pill" [class]="d.status">{{ label(d.status) }}</span>
               </button>
-            } @empty { <p class="muted">Aucun email dans cet état.</p> }
+            } @empty { <p class="muted empty">Aucun email dans cet état.</p> }
           </div>
         </div>
 
