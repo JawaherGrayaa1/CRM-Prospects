@@ -18,6 +18,8 @@ const FIELDS: Record<string, string> = {
   from_name: 'Nom affiché', host: "Serveur d'envoi", port: 'Port et sécurité', username: 'Identifiant',
   password: 'Mot de passe', imap_host: 'Serveur de réception', test_recipient: 'Votre adresse de test', daily_limit: 'Emails par jour',
   hour_start: 'À partir de (heure)', hour_end: "Jusqu'à (heure)", timezone: 'Fuseau horaire', value: 'Adresse ou domaine',
+  // campaigns
+  delay_days: "Jours après l'email précédent", list_id: 'Liste de prospects', steps: 'Relances',
   // emails and login
   subject: 'Objet', body: 'Message', to_email: 'À', instructions: 'Consigne',
   erp_tenant_id: 'Identifiant partenaire ERP', tenant_name: "Nom de l'entreprise", email: 'Email',
@@ -34,7 +36,7 @@ interface FieldError { type: string; loc: (string | number)[]; ctx?: Record<stri
 
 function fieldMessage({ type, loc, ctx }: FieldError): string {
   if (RULES[type]) return RULES[type];
-  const key = String(loc[1] ?? '');
+  const key = String((loc[1] === 'steps' && loc[3]) || loc[1] || '');
   const field = FIELDS[key];
   if (!field) return 'Vérifiez les informations saisies.';
   switch (type) {

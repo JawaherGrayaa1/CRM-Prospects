@@ -171,9 +171,18 @@ async def preview(s: AsyncSession, draft: EmailDraft) -> render.Rendered:
     )
 
 
-async def _message(
-    s: AsyncSession, draft: EmailDraft, mailbox: Mailbox, send_id: UUID, *, to: str, subject: str
+async def message(
+    s: AsyncSession,
+    draft: EmailDraft,
+    mailbox: Mailbox,
+    send_id: UUID,
+    *,
+    to: str,
+    subject: str,
+    body: str | None = None,
+    thread: list[str] | None = None,
 ):
+    """`body` and `thread` (earlier Message-IDs) are for follow-ups."""
     profile = await load_profile(s)
     html, images = await signature(
         s, profile, rtl=draft.language == "ar", cid_domain=mailbox.email.rpartition("@")[2]
@@ -181,7 +190,7 @@ async def _message(
     url = _unsubscribe_url(mailbox.tenant_id, send_id)
     r = render.render(
         subject=subject,
-        body=draft.body,
+        body=draft.body if body is None else body,
         language=draft.language,
         footer=await _footer(s, draft, profile),
         signature=html,
@@ -194,10 +203,11 @@ async def _message(
         images=images,
         unsubscribe_url=url,
         now=datetime.now(UTC),
+        thread=thread or [],
     )
 
 
-async def _deliver(server: smtp.Server, msg, send: EmailSend) -> None:
+async def deliver(server: smtp.Server, msg, send: EmailSend) -> None:
     """The one place an email leaves from: the last check does not depend on any caller."""
     mode = get_settings().sending_mode
     if mode == "off" or (send.kind != "test" and mode != "live"):
@@ -208,23 +218,28 @@ async def _deliver(server: smtp.Server, msg, send: EmailSend) -> None:
 
 
 # ----------------------------------------------------------------------------- test
-async def send_test(s: AsyncSession, draft: EmailDraft, company: Company, actor: str) -> EmailSend:
-    """Sends the draft, exactly as the company would get it, to the test address."""
+async def check_test(s: AsyncSession, mailbox: Mailbox | None) -> None:
+    """Every rule about where and how many test emails may go."""
     if get_settings().sending_mode == "off":
         raise NotSendable("sending_off")
-    mailbox = await load_mailbox(s, lock=True)
     if mailbox is None:
         raise NotSendable("no_mailbox")
     if not mailbox.test_recipient:
         raise NotSendable("no_test_recipient")
     if await is_prospect_address(s, mailbox.test_recipient, mailbox.email):
         raise NotSendable("test_recipient_is_prospect", mailbox.test_recipient)
-    if not draft.subject.strip() or not draft.body.strip():
-        raise NotSendable("empty")
     day_ago = datetime.now(UTC) - timedelta(days=1)
     q = select(func.count()).where(EmailSend.kind == "test", EmailSend.attempted_at > day_ago)
     if (await s.execute(q)).scalar_one() >= get_settings().test_sends_per_day:
         raise NotSendable("test_limit")
+
+
+async def send_test(s: AsyncSession, draft: EmailDraft, company: Company, actor: str) -> EmailSend:
+    """Sends the draft, exactly as the company would get it, to the test address."""
+    mailbox = await load_mailbox(s, lock=True)
+    await check_test(s, mailbox)
+    if not draft.subject.strip() or not draft.body.strip():
+        raise NotSendable("empty")
 
     send = EmailSend(
         id=uuid4(),
@@ -241,9 +256,9 @@ async def send_test(s: AsyncSession, draft: EmailDraft, company: Company, actor:
         attempted_at=datetime.now(UTC),
         created_by=actor,
     )
-    msg = await _message(s, draft, mailbox, send.id, to=send.to_email, subject=send.subject)
+    msg = await message(s, draft, mailbox, send.id, to=send.to_email, subject=send.subject)
     send.message_id = msg["Message-ID"]
-    await _deliver(server_of(mailbox), msg, send)
+    await deliver(server_of(mailbox), msg, send)
     s.add(send)
     s.add(_audit(actor, "email.test_sent", send))
     await s.flush()
@@ -350,6 +365,10 @@ async def _activity(s: AsyncSession, m: Mailbox, now: datetime) -> tuple[int, da
     return (await s.execute(count)).scalar_one(), (await s.execute(last)).scalar_one()
 
 
+async def free_slot(s: AsyncSession, m: Mailbox, now: datetime) -> datetime:
+    return next_slot(m, now, *await _activity(s, m, now))
+
+
 async def sent_today(s: AsyncSession, m: Mailbox) -> int:
     return (await _activity(s, m, datetime.now(UTC)))[0]
 
@@ -376,6 +395,8 @@ def _refuse(s: AsyncSession, send: EmailSend, draft: EmailDraft, code: str, deta
 
 async def send_queued(tenant_id: UUID, send_id: UUID) -> dict:
     """The send_email job."""
+    from app.modules.campaigns import service as campaigns  # it sends through this module
+
     async with tenant_session(tenant_id) as s:
         # Locking the mailbox makes the limits exact with several workers.
         mailbox = await load_mailbox(s, lock=True)
@@ -396,6 +417,9 @@ async def send_queued(tenant_id: UUID, send_id: UUID) -> dict:
         if blockers:
             raise queue.Defer(now + PAUSE_RECHECK, "paused")
 
+        if await campaigns.paused_first_email(s, send):
+            raise queue.Defer(now + PAUSE_RECHECK, "paused")
+
         lead = (await s.execute(select(Lead).where(Lead.id == draft.lead_id))).scalar_one()
         if draft.version != send.draft_version or draft.to_email != send.to_email:
             return _refuse(s, send, draft, "draft_changed")
@@ -406,7 +430,7 @@ async def send_queued(tenant_id: UUID, send_id: UUID) -> dict:
         if blocked := guardrails.blocking(issues):
             return _refuse(s, send, draft, blocked[0].code, blocked[0].detail)
 
-        slot = next_slot(mailbox, now, *await _activity(s, mailbox, now))
+        slot = await free_slot(s, mailbox, now)
         if slot > now:
             raise queue.Defer(slot, "schedule")
         try:
@@ -414,13 +438,13 @@ async def send_queued(tenant_id: UUID, send_id: UUID) -> dict:
         except NotSendable as e:
             return _refuse(s, send, draft, e.code)
         send.from_email = mailbox.email
-        msg = await _message(s, draft, mailbox, send.id, to=send.to_email, subject=draft.subject)
+        msg = await message(s, draft, mailbox, send.id, to=send.to_email, subject=draft.subject)
         send.status, send.attempted_at = "sending", now
         send.message_id = msg["Message-ID"]
 
     error: Exception | None = None
     try:
-        await _deliver(server, msg, send)
+        await deliver(server, msg, send)
     except (NotSendable, smtp.SmtpError, smtp.DeliveryUnknown) as e:
         error = e
 

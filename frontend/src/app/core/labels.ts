@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { IconName } from '../shared/icon';
-import { Lead, LeadList, LeadStatus, ReplyCategory } from './models';
+import { Lead, LeadList, LeadStatus, ReplyCategory, Campaign, EnrollmentStatus } from './models';
 
 export const LIST_STATUS: Record<LeadList['status'], string> = {
   queued: 'En attente', running: 'En cours', completed: 'Terminée', failed: 'Échec', cancelled: 'Annulée',
@@ -38,12 +38,24 @@ export const SENDING_ERRORS: Record<string, string> = {
   lead_not_validated: "Le prospect n'est plus validé", draft_changed: "L'email a changé après la demande d'envoi",
   sending: "L'envoi de cet email est déjà prévu", wrong_recipient: "L'adresse du destinataire a changé : relisez l'email avant de l'envoyer",
   profile_incomplete: "Complétez d'abord votre profil d'expéditeur", guardrails: "Corrigez les points signalés en rouge avant d'approuver l'email",
+  nothing_to_send: 'Aucun email approuvé à envoyer dans cette liste et cette langue',
+  replies_not_read: "Les réponses ne sont pas relevées : complétez « Boîte d'envoi » pour que les relances puissent s'arrêter",
+  campaign_stopped: 'Cette campagne est arrêtée définitivement', already_ended: 'Les relances de cette entreprise sont déjà terminées',
+  no_recipient: "L'adresse du destinataire n'est plus valide", paused: 'Les envois sont arrêtés',
+  not_sent: "Le premier email n'est pas parti",
   bounce_is_final: "Un email non remis ne peut pas être reclassé",
   too_late: "Trop tard : l'email est déjà parti",
 };
 export const REPLY_CATEGORY: Record<ReplyCategory, string> = {
   interested: 'Intéressé', not_now: 'Pas maintenant', wrong_person: 'Mauvais contact', other: 'À lire',
   refused: 'Refus', unsubscribe: 'Désinscription', absent: 'Absent', bounce: 'Non remis',
+};
+export const CAMPAIGN_STATUS: Record<Campaign['status'], string> = {
+  active: 'En cours', paused: 'En pause', stopped: 'Arrêtée', finished: 'Terminée',
+};
+export const ENROLLMENT_STATUS: Record<EnrollmentStatus, string> = {
+  active: 'En cours', finished: 'Terminé', replied: 'A répondu', bounced: 'Non remis',
+  unsubscribed: 'Désinscrit', stopped: 'Arrêté', failed: 'Échec',
 };
 /** Why the mailbox could not be read for replies. */
 export const READING_ERRORS: Record<string, string> = {

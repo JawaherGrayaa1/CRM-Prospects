@@ -162,7 +162,7 @@ async def test_default_mode_never_writes_to_companies(client, monkeypatch, inbox
     # The last check, right before SMTP, holds even if every other one were bypassed.
     send = service.EmailSend(kind="real", to_email="x@y.tn", from_email="a@b.tn")
     with pytest.raises(service.NotSendable):
-        await service._deliver(None, {"To": "x@y.tn"}, send)
+        await service.deliver(None, {"To": "x@y.tn"}, send)
     assert inbox.received == []
 
 

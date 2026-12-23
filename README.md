@@ -120,7 +120,7 @@ one, on working days, within the mailbox's hours and daily limit (40 by default,
 most), and **Arrêter tous les envois** stops everything. Someone who unsubscribes joins the
 exclusion list at once.
 
-Not there yet: Google/Microsoft sign-in (OAuth), follow-ups, SPF/DKIM/DMARC checks.
+Not there yet: Google/Microsoft sign-in (OAuth), SPF/DKIM/DMARC checks.
 Microsoft 365 is phasing out password sign-in for sending, so many of its mailboxes will only
 work once OAuth is added.
 
@@ -138,6 +138,19 @@ the exclusion list at once, and a wrong address is not used again.
 To try it: send yourself a test (**M'envoyer un test**), answer it from your test address, then
 click **Relever maintenant**. Replies to tests are marked **Test** and change nothing for the
 company. Microsoft 365 does not allow reading with a password, so it has to wait for OAuth.
+
+## Campaigns
+
+A campaign sends the approved emails of a list, then up to five follow-ups that you write once
+(`{{societe}}` and `{{mon_entreprise}}` are filled in). For each company, follow-ups stop as soon
+as someone replies, unsubscribes or the email is not delivered. An automatic "I am away" answer
+does not stop them. The mailbox is read right before each follow-up; if it cannot be read, the
+follow-up waits. **Mettre en pause** and **Arrêter** act on the whole campaign.
+
+To try it: approve a few emails, open **Campagnes** > **Nouvelle campagne** and launch it. A test
+campaign takes at most three companies, sends everything to your test address, and counts one
+minute per day of delay. Answer one of the emails: its follow-ups stop, the others go on. Real
+campaigns need `WP_SENDING_MODE=live`.
 
 ### Tests
 
@@ -204,6 +217,7 @@ All settings are environment variables prefixed `WP_` (see
 | `GET/POST /settings/exclusions`, `DELETE /settings/exclusions/{id}` | who is never written to |
 | `GET /drafts/{id}/preview`, `POST /drafts/{id}/test-send` | the email as received; send it to the test address |
 | `POST /drafts/{id}/send`, `/cancel-send`, `POST /lead-lists/{id}/send-approved` | send to companies (live mode only) |
+| `GET/POST /campaigns`, `GET /campaigns/{id}`, `POST /campaigns/{id}/status`, `POST /campaigns/{id}/enrollments/{eid}/stop` | follow-up campaigns: launch, watch, pause or stop, stop one company |
 | `GET /replies`, `GET/PATCH /replies/{id}`, `POST /replies/check` | inbox: sorted replies and bounces; correct or close one; read the mailbox now |
 | `GET/POST /unsubscribe/{token}` | public unsubscribe page |
 | `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |

@@ -258,12 +258,43 @@ class EmailSend(Base):
     from_email: Mapped[str | None] = mapped_column(Text)
     to_email: Mapped[str] = mapped_column(Text)
     language: Mapped[str] = mapped_column(Text)
+    enrollment_id: Mapped[UUID | None] = mapped_column(PGUUID)
+    step: Mapped[int] = mapped_column(Integer, default=0)
     subject: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text)
     message_id: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
     attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Campaign(Base):
+    __tablename__ = "campaigns"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    list_id: Mapped[UUID] = mapped_column(PGUUID)
+    name: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    language: Mapped[str] = mapped_column(Text)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Enrollment(Base):
+    __tablename__ = "campaign_enrollments"
+    id: Mapped[UUID] = mapped_column(PGUUID, **_uuid_pk)
+    tenant_id: Mapped[UUID] = mapped_column(PGUUID, **_tenant)
+    campaign_id: Mapped[UUID] = mapped_column(PGUUID)
+    draft_id: Mapped[UUID] = mapped_column(PGUUID)
+    kind: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    next_step: Mapped[int] = mapped_column(Integer, default=0)
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

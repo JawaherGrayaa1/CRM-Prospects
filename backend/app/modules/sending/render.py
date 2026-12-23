@@ -154,6 +154,7 @@ def build_message(
     images: list[tuple[str, bytes]],
     unsubscribe_url: str,
     now,
+    thread: list[str] | tuple = (),
 ) -> EmailMessage:
     """`images` are the signature's pictures with their Content-ID. They travel inside the
     message, so they show without the reader having to allow remote images and no file has
@@ -165,6 +166,9 @@ def build_message(
     msg["Subject"] = r.subject
     msg["Date"] = format_datetime(now)
     msg["Message-ID"] = make_msgid(domain=address.rpartition("@")[2])
+    if thread:  # a follow-up shows under the first email
+        msg["In-Reply-To"] = thread[-1]
+        msg["References"] = " ".join(thread)
     # RFC 8058 one-click unsubscribe, which Gmail and Yahoo ask of bulk senders.
     msg["List-Unsubscribe"] = f"<{unsubscribe_url}>"
     msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"

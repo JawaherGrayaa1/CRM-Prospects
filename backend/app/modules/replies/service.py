@@ -31,6 +31,7 @@ from app.models import (
     Job,
     Mailbox,
 )
+from app.modules.campaigns import service as campaigns
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import usage_event
 from app.modules.replies import imap, parse, sorting
@@ -280,8 +281,19 @@ async def set_category(
     elif before in NO_ACTION_NEEDED and category not in NO_ACTION_NEEDED:
         reply.handled_at = reply.handled_by = None
     s.add(_audit(actor, "reply.sorted", reply, category=category, source=source, before=before))
-    if send.kind != "real" or category == before:
+    if category == before:
         return
+    if send.kind == "real":
+        await _act_on_company(s, reply, send, category, before)
+    # After the mailbox may have been locked, as in campaigns: always in that order.
+    if category != "absent":  # nobody has read the email yet: the sequence goes on
+        ended = {"bounce": "bounced", "unsubscribe": "unsubscribed"}.get(category, "replied")
+        await campaigns.stop_for_send(s, send, ended)
+
+
+async def _act_on_company(
+    s: AsyncSession, reply: EmailReply, send: EmailSend, category: str, before: str | None
+) -> None:
     mark = f"reply:{reply.id}"
     if category == "unsubscribe":
         for address in {send.to_email.lower(), reply.from_email}:
