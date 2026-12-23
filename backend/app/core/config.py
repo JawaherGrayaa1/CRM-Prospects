@@ -69,6 +69,23 @@ class Settings(BaseSettings):
     web_search_max_queries: int = 12  # per lead list (engine quota / cost cap)
     web_search_max_sites_per_list: int = 60  # sites opened per lead list
 
+    # Email sending. "test" (default): emails can only go to the tenant's own test address.
+    # "live": approved emails may also go to companies. "off": nothing is sent at all.
+    # Checked by the API, by the worker and again right before the SMTP connection.
+    sending_mode: Literal["off", "test", "live"] = "test"
+    # Address of this app as seen by recipients, for unsubscribe links. Live sending refuses
+    # to start unless it is a public https address.
+    public_url: str = "http://localhost:8080"
+    # Encrypts mailbox passwords and signs unsubscribe links. Default: derived from
+    # jwt_secret. Changing it means reconnecting mailboxes and breaks links already sent.
+    mail_secret: SecretStr | None = None
+    smtp_timeout_s: float = 20.0
+    # Local mail catcher only (Mailpit...): allows private hosts, any port and no TLS.
+    smtp_allow_insecure: bool = False
+    sending_gap_min_s: int = 60  # random pause between two emails of a tenant
+    sending_gap_max_s: int = 240
+    test_sends_per_day: int = 50
+
     # Worker
     worker_poll_interval_s: float = 1.0
     worker_job_timeout_s: int = 1800

@@ -3,7 +3,7 @@
 This module is the first slice of the WIND ERP automated prospecting product (spec
 "Cahier des charges v1.3"): **find prospects for an ICP, enrich them, score and rank
 them, save them as a reviewable lead list, and draft a first email for each validated
-lead.** Sending comes next.
+lead.** Sending exists but only reaches a test address by default (D12).
 
 ## Shape of the system
 
@@ -48,6 +48,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/scoring/` | explainable rules score, LLM provider layer, AI fit score |
 | `modules/leads/pipeline.py` | the lead-list job: search → resolve → enrich → score → publish |
 | `modules/drafting/` | sender profile, email writer (LLM or template), guardrails, the draft job |
+| `modules/sending/` | logo, HTML email, SMTP, limits, exclusion list, the send job |
 | `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
 | `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
 | `api/` | REST routes and schemas |
@@ -161,6 +162,25 @@ name exists in the governorate. A site found and then read counts as one source,
 Sites read in the last 30 days are not read again. An engine that is down or refuses us
 never fails the list: `stats.web_search` says what happened and the page shows it.
 
+**D12. Sending: locked by default, at most once, never around the rules.** `WP_SENDING_MODE`
+is a deployment setting, not a button: in `test` mode an email can only go to the tenant's
+own test address, which may not be a prospect's. The API checks it, the job checks it again,
+and `_deliver`, the only caller of SMTP, checks it last. A real email is a row in
+`email_sends` plus a job. The job locks the mailbox, so limits stay exact with several
+workers, and re-checks everything: validated lead, unchanged text, guardrails, exclusion
+list, hours, daily limit, pause. When it must wait it raises `Defer`, which reschedules the
+job without using up an attempt. The row is committed as `sending` before connecting: if the
+worker dies or the connection drops while the message is handed over, it becomes `unknown`
+and is never sent again, because a lost email is better than a double one. A partial unique
+index allows one first email per company, whatever the code does. The email is the approved
+plain text plus a small HTML version; every piece of text is escaped and clients cannot
+supply HTML. The logo is decoded, redrawn as PNG and embedded in the message (`cid:`): Gmail
+and Outlook do not show `data:` images, and a hosted one would be hidden until the reader
+allows it. Mailbox passwords are encrypted, never returned, and must be typed again when the
+server changes. SMTP hosts must be public addresses on port 465 or 587. Unsubscribe links are
+signed; opening one only asks for confirmation, since mail scanners open links, while the
+button and the RFC 8058 one-click request exclude the address at once.
+
 ## Data sources
 
 | Source | What it gives | Licence | How it gets in |
@@ -190,8 +210,9 @@ point-in-polygon on OSM admin boundaries.
 
 ## Next steps
 
-1. Sending approved drafts behind guardrails: mailboxes, exclusion list, quotas, working
-   hours, unsubscribe link, follow-ups (EF-02–04, EF-40, EF-46, EF-50–59).
+1. Rest of the sending stage: Google and Microsoft OAuth, SPF/DKIM/DMARC checks, several
+   mailboxes, replies and bounces, follow-ups, the AI agent (EF-02, EF-06, EF-40, EF-46,
+   EF-52, EF-54, EF-60).
 2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the ERP mock for its REST API.
 3. Email verification provider (valid / risky / invalid) before any sending.
 4. Credits enforcement on the usage ledger, per-plan feature flags.

@@ -157,9 +157,9 @@ tr.detail > td { background: #fff; text-align: start; padding: 24px 28px; }
 
 /* ---------- pills, score, source ---------- */
 .pill { display: inline-block; flex: none; min-width: 96px; padding: 5px 14px; border: 1px solid #cbd5e1; border-radius: 999px; background: #f8fafc; color: #475569; font-size: 13px; white-space: nowrap; text-align: center;
-  &.to_validate, &.running, &.pending { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+  &.to_validate, &.running, &.pending, &.sending { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
   &.queued, &.draft { border-color: #fde68a; background: #fffbeb; color: #b45309; }
-  &.validated, &.completed, &.approved { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+  &.validated, &.completed, &.approved, &.sent { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
   &.failed, &.rejected { border-color: #fecaca; background: #fef2f2; color: #b91c1c; } }
 .tag { display: inline-block; white-space: nowrap; margin: 2px; padding: 2px 10px; border-radius: 999px; background: #e2e8f0; font-size: 12px; }
 .score { display: inline-block; min-width: 44px; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums;
@@ -181,7 +181,9 @@ tr.detail > td { background: #fff; text-align: start; padding: 24px 28px; }
   button:focus-visible { outline-offset: -2px; }
   b { font-weight: 600; } .pill { min-width: 0; } > p { padding: 18px; } }
 textarea.body { min-height: 300px; line-height: 1.65; }
-.footer-preview { padding: 14px 18px; background: var(--row); border: 1px dashed var(--line); border-radius: 4px; white-space: pre-line; }
+.logo-field { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; img { max-width: 100%; padding: 6px; box-sizing: content-box; border: 1px solid var(--line-soft); border-radius: 4px; background: #fff; } small { flex-basis: 100%; font-size: 12px; } }
+input[type=color] { padding: 8px 12px !important; cursor: pointer; }
+.grow { flex: 1 1 260px; }
 .divided { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line-soft); }
 
 /* ---------- login ---------- */

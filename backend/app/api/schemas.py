@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
+from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.drafting.profile import Language, SenderProfile
 from app.modules.places.geo import GOVERNORATES
@@ -188,7 +190,7 @@ class BulkStatus(BaseModel):
     only_status: LeadStatus | None = "to_validate"
 
 
-DraftStatus = Literal["pending", "draft", "approved", "rejected", "failed"]
+DraftStatus = Literal["pending", "draft", "approved", "rejected", "failed", "sending", "sent"]
 
 
 class SenderProfileOut(SenderProfile):
@@ -279,6 +281,104 @@ class DraftPage(BaseModel):
     items: list[DraftOut]
     total: int
     counts: dict[str, int]
+
+
+class DraftVersion(BaseModel):
+    version: int
+
+
+class HtmlOut(BaseModel):
+    html: str
+
+
+class LogoOut(BaseModel):
+    data_url: str | None = None
+    width: int | None = None
+    height: int | None = None
+
+
+Email = Annotated[
+    str,
+    Field(max_length=254, pattern=r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$"),
+]
+
+
+class _MailboxBase(BaseModel):
+    model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
+
+    email: Email
+    from_name: str = Field(default="", max_length=120, pattern=r"^[^\r\n]*$")
+    host: str = Field(max_length=253, pattern=r"^[A-Za-z0-9.\-]+$")
+    port: int = Field(ge=1, le=65535)
+    security: Literal["ssl", "starttls", "none"]
+    username: str = Field(min_length=1, max_length=254)
+    test_recipient: Email | None = None
+    daily_limit: int = Field(default=40, ge=1, le=80)
+    timezone: str = "Africa/Tunis"
+    hour_start: int = Field(default=8, ge=0, le=23)
+    hour_end: int = Field(default=18, ge=1, le=24)
+
+
+class MailboxIn(_MailboxBase):
+    password: str | None = Field(default=None, max_length=500)
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str) -> str:
+        if v not in available_timezones():
+            raise ValueError("unknown time zone")
+        return v
+
+    @model_validator(mode="after")
+    def _hours(self) -> MailboxIn:
+        if self.hour_start >= self.hour_end:
+            raise ValueError("hour_start must be before hour_end")
+        return self
+
+
+class MailboxOut(_MailboxBase):
+    paused: bool
+    verified_at: datetime | None
+
+
+class SendingOut(BaseModel):
+    mode: Literal["off", "test", "live"]
+    live_blockers: list[str]
+    mailbox: MailboxOut | None
+    sent_today: int
+
+
+class PauseIn(BaseModel):
+    paused: bool
+
+
+class ExclusionIn(BaseModel):
+    value: str = Field(max_length=254)
+
+    @field_validator("value")
+    @classmethod
+    def _value(cls, v: str) -> str:
+        v = v.strip().lower().removeprefix("@")
+        if not re.fullmatch(r"(?:[\w.%+-]+@)?[\w-]+(?:\.[\w-]+)+", v):
+            raise ValueError("not an email address or a domain")
+        return v
+
+
+class ExclusionOut(_ORM):
+    id: UUID
+    value: str
+    reason: Literal["unsubscribed", "manual"]
+    created_at: datetime
+
+
+class TestSendOut(BaseModel):
+    to_email: str
+    subject: str
+
+
+class SendBatchOut(BaseModel):
+    queued: int
+    refused: int
 
 
 class DevLoginIn(BaseModel):

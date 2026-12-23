@@ -5,7 +5,8 @@ Define an ideal customer profile (ICP), and the module searches Tunisian busines
 websites for missing emails and phones, scores and ranks each company against the ICP
 (explainable rules, plus AI when configured), and saves the result as a lead list your
 team validates or rejects and exports to CSV. It then drafts a first email for each
-validated lead, which a person edits and approves. **It does not send emails yet.**
+validated lead, which a person edits and approves. Emails can be sent to your own test address;
+**sending to companies is switched off by default** (see [Email sending](#email-sending)).
 
 Multi-tenant from day one: every partner's data is isolated by Postgres row-level
 security. See [docs/architecture.md](docs/architecture.md) for the design and the
@@ -95,6 +96,35 @@ profile are left out; robots.txt is obeyed.
 With `WP_LLM_PROVIDER=openai` or `ollama` the AI writes each email from the company's
 public facts and website. With `none` a standard template is filled in instead.
 
+## Email sending
+
+`WP_SENDING_MODE` decides what may leave the installation:
+
+- `test` (default): only test emails, only to the test address set in **Boîte d'envoi**.
+  That address is refused if it belongs to a prospect. No company can receive anything.
+- `live`: approved emails can also be sent to companies. Also needs `WP_PUBLIC_URL`, a
+  public `https` address of this app, so that unsubscribe links work.
+- `off`: nothing at all.
+
+To receive a test:
+
+1. **Profil d'expéditeur**: write the signature and add your logo. Each partner has its own.
+2. **Boîte d'envoi**: connect the mailbox (Gmail needs an app password) and enter your test
+   address. The connection is checked before it is saved.
+3. Open an email and click **M'envoyer un test**.
+
+In live mode, each approved email needs a further click on **Envoyer**. Emails leave one by
+one, on working days, within the mailbox's hours and daily limit (40 by default, 80 at
+most), and **Arrêter tous les envois** stops everything. Someone who unsubscribes joins the
+exclusion list at once.
+
+Not there yet: Google/Microsoft sign-in (OAuth), reading replies and bounces, follow-ups,
+SPF/DKIM/DMARC checks. Microsoft 365 is phasing out password sign-in for sending, so many
+of its mailboxes will only work once OAuth is added.
+
+To try it without a real mailbox, run a local mail catcher such as Mailpit and set
+`WP_SMTP_ALLOW_INSECURE=true` (never in production).
+
 ### Tests
 
 ```bash
@@ -105,7 +135,8 @@ The suite covers normalisation and scoring rules, cross-source merging, the webs
 (robots.txt, extraction, SSRF guard, and the headless-Chromium fallback for JavaScript
 sites, which is skipped if Chromium is not installed), tenant isolation through the API and in raw SQL,
 the job queue (SKIP LOCKED, retries, final failure), and the full flow ICP → list →
-review → CSV export, and email drafting (guardrails, review, both LLM adapters).
+review → CSV export, and email drafting (guardrails, review, both LLM adapters), and
+sending through a local SMTP server (test mode, limits, unsubscribe, no double sending).
 
 ## Configuration
 
@@ -121,6 +152,9 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_LLM_PROVIDER` | `none` | `none`, `openai` (needs `WP_OPENAI_API_KEY`) or `ollama` |
 | `WP_OPENAI_MODEL` | `gpt-6-luna` | OpenAI shuts `gpt-4.1-mini`, the earlier default, down on 2027-01-14 |
 | `WP_DRAFT_LLM_TIMEOUT_S` | `180` | time limit for writing one email |
+| `WP_SENDING_MODE` | `test` | `off`, `test` (own test address only) or `live` (companies too) |
+| `WP_PUBLIC_URL` | `http://localhost:8080` | public address of the app, for unsubscribe links |
+| `WP_MAIL_SECRET` | derived from the JWT secret | encrypts mailbox passwords and signs unsubscribe links; set it once and keep it |
 | `WP_LLM_MAX_LEADS_PER_LIST` | `100` | AI scores only the top N leads (cost cap) |
 | `WP_CRAWLER_ENABLED` | `true` | read company websites during searches |
 | `WP_CRAWLER_MAX_SITES_PER_LIST` | `150` | website reads per list (cost/time cap) |
@@ -150,6 +184,12 @@ All settings are environment variables prefixed `WP_` (see
 | `GET /lead-lists/{id}/drafts`, `GET /drafts/{id}` | drafts with issues, recipients, mandatory footer |
 | `PATCH /drafts/{id}` | edit subject, body or recipient |
 | `POST /drafts/{id}/regenerate`, `/review` | write again; approve or reject |
+| `GET/PUT/DELETE /settings/logo` | signature logo |
+| `GET /settings/sending`, `PUT/DELETE /settings/mailbox`, `POST /settings/sending/pause` | sending mode, mailbox, emergency stop |
+| `GET/POST /settings/exclusions`, `DELETE /settings/exclusions/{id}` | who is never written to |
+| `GET /drafts/{id}/preview`, `POST /drafts/{id}/test-send` | the email as received; send it to the test address |
+| `POST /drafts/{id}/send`, `/cancel-send`, `POST /lead-lists/{id}/send-approved` | send to companies (live mode only) |
+| `GET/POST /unsubscribe/{token}` | public unsubscribe page |
 | `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |
 
 ## Data licences

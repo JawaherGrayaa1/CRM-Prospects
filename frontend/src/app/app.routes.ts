@@ -18,6 +18,7 @@ export const routes: Routes = [
       { path: 'lists', loadComponent: () => import('./pages/lists').then((m) => m.ListsPage) },
       { path: 'lists/:id', loadComponent: () => import('./pages/list-detail').then((m) => m.ListDetailPage) },
       { path: 'lists/:id/emails', loadComponent: () => import('./pages/drafts').then((m) => m.DraftsPage) },
+      { path: 'settings/mailbox', loadComponent: () => import('./pages/mailbox').then((m) => m.MailboxPage) },
       { path: 'settings/messaging', loadComponent: () => import('./pages/messaging').then((m) => m.MessagingPage) },
     ],
   },

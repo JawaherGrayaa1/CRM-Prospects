@@ -23,6 +23,7 @@ from app.core.logging import configure_logging, get_logger
 from app.modules.drafting.service import generate_draft, mark_draft_failed
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
+from app.modules.sending.service import mark_send_failed, send_queued
 
 log = get_logger("worker")
 
@@ -45,8 +46,24 @@ async def _draft_email_failed(tenant_id: UUID, payload: dict, error: str) -> Non
     await mark_draft_failed(tenant_id, UUID(payload["draft_id"]), payload["version"], error)
 
 
-HANDLERS: dict[str, Handler] = {"build_lead_list": _build_list, "draft_email": _draft_email}
-ON_FINAL_FAILURE = {"build_lead_list": _build_list_failed, "draft_email": _draft_email_failed}
+async def _send_email(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await send_queued(tenant_id, UUID(payload["send_id"]))
+
+
+async def _send_email_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await mark_send_failed(tenant_id, UUID(payload["send_id"]), error)
+
+
+HANDLERS: dict[str, Handler] = {
+    "build_lead_list": _build_list,
+    "draft_email": _draft_email,
+    "send_email": _send_email,
+}
+ON_FINAL_FAILURE = {
+    "build_lead_list": _build_list_failed,
+    "draft_email": _draft_email_failed,
+    "send_email": _send_email_failed,
+}
 
 
 class Worker:
@@ -81,6 +98,10 @@ class Worker:
             async with tenant_session(tenant_id) as s:
                 await queue.mark_succeeded(s, job["id"])
             log.info("job.cancelled")
+        except queue.Defer as d:
+            async with tenant_session(tenant_id) as s:
+                await queue.defer(s, job, d)
+            log.info("job.deferred", until=d.until.isoformat(), reason=d.reason)
         except Exception as e:
             err = f"{type(e).__name__}: {e}"
             log.error(
