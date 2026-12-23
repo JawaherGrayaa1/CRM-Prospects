@@ -1,10 +1,11 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { errorMessage } from '../core/errors';
 import { Labels, sourceInfo } from '../core/labels';
 import { Icp } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 
@@ -35,8 +36,7 @@ import { PageHead } from '../shared/page-head';
       <div class="note error" role="alert"><app-icon name="info" /><span>
         Aucun lieu n'est encore chargé, donc les recherches ne trouvent rien. Au démarrage,
         l'import des lieux Overture se lance tout seul (quelques minutes, avec Internet).
-        Rechargez cette page dans un moment ; si ce message reste, voir
-        <code>docker compose logs places-init</code>.
+        Rechargez cette page dans un moment ; si ce message reste, contactez votre administrateur.
       </span></div>
     }
 
@@ -64,7 +64,7 @@ import { PageHead } from '../shared/page-head';
               </div></td>
             </tr>
           } @empty {
-            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucun profil. Créez-en un pour lancer une recherche de prospects.' : 'Chargement…' }}</td></tr>
+            <tr><td colspan="6" class="empty">{{ loaded() ? 'Aucun profil. Créez-en un pour lancer une recherche de prospects.' : failed() ? 'Les profils n\'ont pas pu être chargés. Rechargez la page.' : 'Chargement…' }}</td></tr>
           }
         </tbody>
       </table>
@@ -74,7 +74,6 @@ import { PageHead } from '../shared/page-head';
       <h3 id="delete-title">Supprimer ce profil ?</h3>
       <p>Le profil « <bdi>{{ target()?.name }}</bdi> » ne sera plus disponible pour lancer une recherche.
         Les listes de prospects et les emails déjà créés avec ce profil sont conservés.</p>
-      @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
       <div class="actions">
         <span class="spacer"></span>
         <button type="button" class="light" [disabled]="deleting()" (click)="confirm.close()">Annuler</button>
@@ -86,9 +85,11 @@ import { PageHead } from '../shared/page-head';
 export class IcpListPage {
   private api = inject(ApiService);
   private router = inject(Router);
+  private toasts = inject(Toasts);
   labels = inject(Labels);
   sourceInfo = sourceInfo;
   loaded = signal(false);
+  failed = signal(false);
   icps = signal<Icp[]>([]);
   stats = signal<any[] | null>(null);
   busy = signal('');
@@ -96,20 +97,24 @@ export class IcpListPage {
   target = signal<Icp | null>(null);
   deleting = signal(false);
   deleted = signal('');
-  error = signal('');
 
   constructor() {
-    this.api.icps().subscribe((r) => { this.icps.set(r); this.loaded.set(true); });
+    this.api.icps().subscribe({
+      next: (r) => { this.icps.set(r); this.loaded.set(true); },
+      error: (e) => { this.failed.set(true); this.toasts.error(errorMessage(e)); },
+    });
     this.api.sourceStats().subscribe((r) => this.stats.set(r));
   }
 
   run(i: Icp) {
     this.busy.set(i.id);
-    this.api.createList(i.id, 200).subscribe((l) => this.router.navigate(['/lists', l.id]));
+    this.api.createList(i.id, 200).subscribe({
+      next: (l) => this.router.navigate(['/lists', l.id]),
+      error: (e) => { this.busy.set(''); this.toasts.error(errorMessage(e)); },
+    });
   }
 
   askDelete(i: Icp) {
-    this.error.set('');
     this.deleted.set('');
     this.target.set(i);
     this.dialog().nativeElement.showModal();
@@ -121,7 +126,6 @@ export class IcpListPage {
 
   remove(i: Icp) {
     this.deleting.set(true);
-    this.error.set('');
     this.api.archiveIcp(i.id).subscribe({
       next: () => {
         this.deleting.set(false);
@@ -129,10 +133,10 @@ export class IcpListPage {
         this.deleted.set(i.name);
         this.dialog().nativeElement.close();
       },
-      error: (e: HttpErrorResponse) => {
+      error: (e) => {
         this.deleting.set(false);
-        this.error.set(e.status === 403 ? "Vous n'avez pas le droit de supprimer un profil."
-          : 'La suppression a échoué. Réessayez.');
+        this.dialog().nativeElement.close(); // an open dialog would cover the message
+        this.toasts.error(errorMessage(e, { 403: "Vous n'avez pas le droit de supprimer un profil." }));
       },
     });
   }

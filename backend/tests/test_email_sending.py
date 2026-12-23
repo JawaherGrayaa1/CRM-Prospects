@@ -360,6 +360,9 @@ async def test_mailbox_settings_are_safe(client, monkeypatch, inbox):
         return r.status_code, (r.json().get("detail") or {})
 
     assert (await put(password=None, daily_limit=20))[0] == 200
+    # the UI explains this rule by its type
+    code, detail = await put(hour_start=18, hour_end=8)
+    assert code == 422 and detail[0]["type"] == "hours_order"
     # the stored password is never sent to a new server
     code, detail = await put(password=None, host="evil.example")
     assert code == 422 and detail["code"] == "password_required"

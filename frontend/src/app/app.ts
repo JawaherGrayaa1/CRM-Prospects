@@ -4,12 +4,13 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { AuthService } from './core/auth.service';
 import { Icon } from './shared/icon';
+import { Toaster } from './shared/toaster';
 
 const NARROW = '(max-width: 960px)';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Toaster],
   template: `
     @if (auth.session(); as s) {
       <div class="shell" [class.nav-closed]="!navOpen()">
@@ -50,6 +51,7 @@ const NARROW = '(max-width: 960px)';
     } @else {
       <router-outlet />
     }
+    <app-toaster />
   `,
 })
 export class App {

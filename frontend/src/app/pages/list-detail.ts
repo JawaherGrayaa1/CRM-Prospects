@@ -3,8 +3,10 @@ import { DecimalPipe, PercentPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { errorMessage } from '../core/errors';
 import { CONTACT_KIND, CONTACT_LABEL, LEAD_STATUS, Labels, SCORE_PARTS, leadSources, sourceInfo } from '../core/labels';
 import { Contact, Lead, LeadList, LeadStatus } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 import { Paginator } from '../shared/paginator';
@@ -32,7 +34,7 @@ const STAGES: Record<string, string> = {
           <button type="button" (click)="cancel()">Annuler la recherche</button>
         </div>
       }
-      @if (l.status === 'failed') { <div class="note error" role="alert">La recherche a échoué : {{ l.error }}</div> }
+      @if (l.status === 'failed') { <div class="note error" role="alert">La recherche a échoué. Relancez-la depuis le profil cible ; si le problème continue, contactez votre administrateur.</div> }
       @if (l.status === 'cancelled') { <div class="note">Cette recherche a été annulée.</div> }
 
       @if (l.status === 'completed') {
@@ -46,8 +48,7 @@ const STAGES: Record<string, string> = {
         @if (l.stats['sources_not_loaded']?.length) {
           <div class="note error"><span>
             Aucune donnée de référence chargée pour : {{ sourceNames(l.stats['sources_not_loaded']) }}.
-            La recherche n'a donc rien pu y trouver. Lancez une fois l'import des lieux
-            (<code>docker compose --profile tools run --rm places-loader</code>, voir le README),
+            La recherche n'a donc rien pu y trouver. Demandez à votre administrateur de charger ces données,
             puis relancez la recherche.</span></div>
         }
 
@@ -162,6 +163,7 @@ const STAGES: Record<string, string> = {
 export class ListDetailPage implements OnInit {
   id = input.required<string>();
   private api = inject(ApiService);
+  private toasts = inject(Toasts);
   private destroyRef = inject(DestroyRef);
   list = signal<LeadList | null>(null);
   leads = signal<Lead[]>([]);
@@ -196,10 +198,10 @@ export class ListDetailPage implements OnInit {
     const w = l.stats['web_search'];
     switch (w?.status) {
       case undefined: return null;
-      case 'not_configured': return { error: true, text: "La recherche web n'est pas configurée : la liste vient des autres sources. Réglez WP_WEB_SEARCH_PROVIDER (voir le README)." };
+      case 'not_configured': return { error: true, text: "La recherche web n'est pas configurée : la liste vient des autres sources. Votre administrateur peut l'activer." };
       case 'no_criteria': return { error: false, text: 'Recherche web ignorée : ajoutez au profil un secteur, une catégorie ou un mot-clé.' };
-      case 'failed': return { error: true, text: `La recherche web n'a pas abouti (${w.error}). Le moteur a pu bloquer temporairement les requêtes : relancez plus tard. La liste vient des autres sources.` };
-      case 'partial': return { error: false, text: `La recherche web est incomplète : le moteur a refusé une partie des requêtes (${w.error}).` };
+      case 'failed': return { error: true, text: `La recherche web n'a pas abouti. Le moteur a pu bloquer temporairement les requêtes : relancez plus tard. La liste vient des autres sources.` };
+      case 'partial': return { error: false, text: `La recherche web est incomplète : le moteur a refusé une partie des requêtes.` };
       default: return w.companies ? null : { error: false, text: "La recherche web n'a trouvé aucun site d'entreprise correspondant au profil." };
     }
   }
@@ -218,12 +220,16 @@ export class ListDetailPage implements OnInit {
   toggle(id: string) { this.open.set(this.open() === id ? null : id); }
 
   private poll() {
-    this.api.list(this.id()).subscribe((l) => {
+    this.api.list(this.id()).subscribe({ next: (l) => {
       const wasRunning = this.running();
       this.list.set(l);
       if (this.running()) this.timer = setTimeout(() => this.poll(), 1500);
       else if (wasRunning || this.leads().length === 0) this.reload(true);
-    });
+    }, error: (e) => {
+      this.toasts.error(errorMessage(e));
+      // A short network cut must not freeze the progress of a running search.
+      if (this.running() && (e.status === 0 || e.status >= 500)) this.timer = setTimeout(() => this.poll(), 10000);
+    } });
   }
 
   setTab(s: LeadStatus | '') { this.status = s; this.reload(true); }

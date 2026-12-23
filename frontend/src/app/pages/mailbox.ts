@@ -1,10 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
-import { sendingError } from '../core/labels';
+import { errorMessage } from '../core/errors';
 import { Exclusion, MailboxIn, Sending } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 
@@ -100,7 +100,6 @@ const PROVIDERS: Record<string, { label: string; host: string; port: number; sec
             </select></label>
         </div>
 
-        @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
         <div class="actions">
           @if (saved()) { <p role="status" class="ok">Boîte d'envoi enregistrée.</p> }
           <span class="spacer"></span>
@@ -116,7 +115,6 @@ const PROVIDERS: Record<string, { label: string; host: string; port: number; sec
             <input name="ex" [(ngModel)]="excludeValue" placeholder="contact@exemple.tn ou exemple.tn" /></label>
           <button type="submit" class="tall" [disabled]="!excludeValue.trim()">Exclure</button>
         </form>
-        @if (exclusionError()) { <p class="error after" role="alert">{{ exclusionError() }}</p> }
         @if (exclusions().length) {
           <div class="table-wrap after"><table class="table">
             <thead><tr><th class="start">Adresse ou domaine</th><th>Raison</th><th>Depuis</th><th>Actions</th></tr></thead>
@@ -135,6 +133,7 @@ const PROVIDERS: Record<string, { label: string; host: string; port: number; sec
 })
 export class MailboxPage {
   private api = inject(ApiService);
+  private toasts = inject(Toasts);
   providers = Object.entries(PROVIDERS).map(([key, p]) => ({ key, ...p }));
   zones = ['Africa/Tunis', 'Africa/Algiers', 'Africa/Casablanca', 'Africa/Tripoli', 'Europe/Paris', 'Europe/Brussels', 'Europe/Zurich'];
   sending = signal<Sending | null>(null);
@@ -142,7 +141,6 @@ export class MailboxPage {
   busy = signal(false);
   saved = signal(false);
   error = signal('');
-  exclusionError = signal('');
   provider = 'gmail';
   portChoice = '465';
   custom = false;
@@ -154,8 +152,8 @@ export class MailboxPage {
   };
 
   constructor() {
-    this.api.sending().subscribe({ next: (s) => this.load(s), error: () => this.error.set("Impossible de charger la boîte d'envoi.") });
-    this.api.exclusions().subscribe({ next: (e) => this.exclusions.set(e), error: () => this.exclusionError.set("Impossible de charger la liste d'exclusion.") });
+    this.api.sending().subscribe({ next: (s) => this.load(s), error: () => this.error.set("La boîte d'envoi n'a pas pu être chargée. Rechargez la page.") });
+    this.api.exclusions().subscribe({ next: (e) => this.exclusions.set(e), error: () => this.toasts.error("La liste d'exclusion n'a pas pu être chargée. Rechargez la page.") });
   }
 
   help() { return PROVIDERS[this.provider].help; }
@@ -183,31 +181,29 @@ export class MailboxPage {
       this.m.security = this.portChoice === '465' ? 'ssl' : 'starttls';
     }
     const username = (this.provider === 'other' && this.m.username.trim()) || this.m.email;
-    this.busy.set(true); this.error.set(''); this.saved.set(false);
+    this.busy.set(true); this.saved.set(false);
     this.api.saveMailbox({ ...this.m, username, test_recipient: this.m.test_recipient?.trim() || null, password: this.password || undefined }).subscribe({
       next: (s) => { this.busy.set(false); this.password = ''; this.load(s); this.saved.set(true); },
-      error: (e: HttpErrorResponse) => { this.busy.set(false); this.error.set(sendingError(e)); },
+      error: (e) => { this.busy.set(false); this.toasts.error(errorMessage(e)); },
     });
   }
   pause(paused: boolean) {
-    this.busy.set(true); this.error.set('');
+    this.busy.set(true);
     this.api.pauseSending(paused).subscribe({
       next: (s) => { this.busy.set(false); this.sending.set(s); },
-      error: (e) => { this.busy.set(false); this.error.set(sendingError(e)); },
+      error: (e) => { this.busy.set(false); this.toasts.error(errorMessage(e)); },
     });
   }
   exclude() {
-    this.exclusionError.set('');
     this.api.addExclusion(this.excludeValue).subscribe({
       next: (e) => { this.exclusions.set(e); this.excludeValue = ''; },
-      error: (e: HttpErrorResponse) => this.exclusionError.set(e.status === 422 ? "Ce n'est ni une adresse email ni un domaine." : sendingError(e)),
+      error: (e) => this.toasts.error(errorMessage(e)),
     });
   }
   include(e: Exclusion) {
-    this.exclusionError.set('');
     this.api.removeExclusion(e.id).subscribe({
       next: () => this.exclusions.update((all) => all.filter((x) => x.id !== e.id)),
-      error: (err) => this.exclusionError.set(sendingError(err)),
+      error: (err) => this.toasts.error(errorMessage(err)),
     });
   }
 }

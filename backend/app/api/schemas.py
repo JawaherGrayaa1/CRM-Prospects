@@ -7,6 +7,7 @@ from uuid import UUID
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.modules.drafting.profile import Language, SenderProfile
 from app.modules.places.geo import GOVERNORATES
@@ -332,7 +333,7 @@ class MailboxIn(_MailboxBase):
     @model_validator(mode="after")
     def _hours(self) -> MailboxIn:
         if self.hour_start >= self.hour_end:
-            raise ValueError("hour_start must be before hour_end")
+            raise PydanticCustomError("hours_order", "hour_start must be before hour_end")
         return self
 
 

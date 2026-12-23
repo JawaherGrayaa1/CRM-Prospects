@@ -1,7 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
+import { errorMessage } from '../core/errors';
 import { Logo, SenderProfile, SenderProfileOut } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { EmailFrame } from '../shared/email-frame';
 import { PageHead } from '../shared/page-head';
 
@@ -65,7 +67,6 @@ import { PageHead } from '../shared/page-head';
             <label class="field"><span>Couleur du nom et des liens</span>
               <input name="color" type="color" [(ngModel)]="f.accent_color" /></label>
           </div>
-          @if (logoError()) { <p class="error" role="alert">{{ logoError() }}</p> }
           @if (signature()) {
             <div><h4>Aperçu de la signature</h4><app-email-frame [html]="signature()" title="Aperçu de la signature" [height]="190" /></div>
           }
@@ -75,7 +76,6 @@ import { PageHead } from '../shared/page-head';
             <small>Laissez vide pour le texte standard. {{ '{sources}' }} est remplacé par les sources du prospect.</small></label>
         </div>
 
-        @if (error()) { <p class="note error" role="alert">{{ error() }}</p> }
         <div class="actions">
           @if (saved()) {
             <p role="status" [class]="f.missing_fields.length ? 'warn' : 'ok'">Profil enregistré.
@@ -89,21 +89,21 @@ import { PageHead } from '../shared/page-head';
 })
 export class MessagingPage {
   private api = inject(ApiService);
+  private toasts = inject(Toasts);
   trail = [{ label: "Profil d'expéditeur" }];
   p = signal<SenderProfileOut | null>(null);
   error = signal('');
   saved = signal(false);
   logo = signal<Logo | null>(null);
-  logoError = signal('');
   signature = signal('');
   forbidden = '';
 
   constructor() {
     this.api.messaging().subscribe({
       next: (r) => this.load(r),
-      error: () => this.error.set('Impossible de charger le profil.'),
+      error: () => this.error.set('Le profil n\'a pas pu être chargé. Rechargez la page.'),
     });
-    this.api.logo().subscribe({ next: (l) => this.logo.set(l), error: () => this.logoError.set('Impossible de charger le logo.') });
+    this.api.logo().subscribe({ next: (l) => this.logo.set(l), error: () => this.toasts.error("Le logo n'a pas pu être chargé. Rechargez la page.") });
   }
 
   private load(r: SenderProfileOut) { this.p.set(r); this.forbidden = r.forbidden_words.join(', '); this.preview(); }
@@ -117,33 +117,30 @@ export class MessagingPage {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    this.logoError.set('');
     this.api.saveLogo(file).subscribe({
       next: (l) => { this.logo.set(l); this.preview(); },
-      error: (e) => this.logoError.set(
-        e.status === 403 ? 'Seul un manager ou un admin peut changer le logo.'
-          : e.status === 413 || e.error?.detail?.code === 'too_large' ? 'Image trop lourde : 2 Mo au plus.'
-            : e.status === 422 ? "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF."
-              : "Le logo n'a pas été enregistré. Réessayez dans un instant."),
+      error: (e) => this.toasts.error(errorMessage(e, {
+        403: 'Seul un manager ou un admin peut changer le logo.',
+        413: 'Image trop lourde : 2 Mo au plus.',
+        422: e.error?.detail?.code === 'too_large' ? 'Image trop lourde : 2 Mo au plus.'
+          : "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF.",
+      })),
     });
   }
   removeLogo() {
-    this.logoError.set('');
     this.api.deleteLogo().subscribe({
       next: () => { this.logo.set(null); this.preview(); },
-      error: () => this.logoError.set("Le logo n'a pas été retiré."),
+      error: (e) => this.toasts.error(errorMessage(e, { 403: 'Seul un manager ou un admin peut changer le logo.' })),
     });
   }
 
   save() {
     const f = this.p()!;
-    this.error.set(''); this.saved.set(false);
+    this.saved.set(false);
     const body: SenderProfile = { ...f, forbidden_words: this.forbidden.split(',').map((x) => x.trim()).filter(Boolean) };
     this.api.saveMessaging(body).subscribe({
       next: (r) => { this.load(r); this.saved.set(true); },
-      error: (e) => this.error.set(e.status === 403
-        ? 'Seul un manager ou un admin peut modifier ce profil.'
-        : "Le profil n'a pas été enregistré. Vérifiez les champs (longueur entre 50 et 400 mots, adresse du site web)."),
+      error: (e) => this.toasts.error(errorMessage(e, { 403: 'Seul un manager ou un admin peut modifier ce profil.' })),
     });
   }
 }
