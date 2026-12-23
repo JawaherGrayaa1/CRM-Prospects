@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
-  Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
+  Campaign, CampaignDetail, CampaignIn, Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
   Logo, MailboxIn, Reply, ReplyCategory, ReplyPage, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
 } from './models';
 
@@ -113,6 +113,16 @@ export class ApiService {
   cancelSend(id: string) { return this.http.post<Draft>(`${BASE}/drafts/${id}/cancel-send`, {}); }
   sendApproved(listId: string) {
     return this.http.post<{ queued: number; refused: number }>(`${BASE}/lead-lists/${listId}/send-approved`, {});
+  }
+
+  campaigns() { return this.http.get<Campaign[]>(`${BASE}/campaigns`); }
+  campaign(id: string) { return this.http.get<CampaignDetail>(`${BASE}/campaigns/${id}`); }
+  launchCampaign(b: CampaignIn) { return this.http.post<CampaignDetail>(`${BASE}/campaigns`, b); }
+  setCampaignStatus(id: string, status: 'active' | 'paused' | 'stopped') {
+    return this.http.post<CampaignDetail>(`${BASE}/campaigns/${id}/status`, { status });
+  }
+  stopEnrollment(id: string, enrollment: string) {
+    return this.http.post<CampaignDetail>(`${BASE}/campaigns/${id}/enrollments/${enrollment}/stop`, {});
   }
 
   replies(f: { todo?: boolean; category?: ReplyCategory; limit: number; offset: number }) {

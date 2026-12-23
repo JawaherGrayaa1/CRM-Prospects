@@ -40,6 +40,7 @@ from app.models import (
     Mailbox,
     SenderLogo,
 )
+from app.modules.campaigns import service as campaigns
 from app.modules.drafting import guardrails
 from app.modules.drafting.profile import SenderProfile, load_profile
 from app.modules.drafting.review import draft_issues, emails_by_company
@@ -381,21 +382,21 @@ _PAGE = {
         "Ne plus recevoir d'emails de {company} à l'adresse {email} ?",
         "Confirmer la désinscription",
         "C'est fait. {email} ne recevra plus d'emails de {company}.",
-        "Ceci est un email de test : le lien fonctionne, et rien n'a été enregistré.",
+        "Ceci est un email de test : le lien fonctionne, et aucune entreprise n'est désinscrite.",
     ),
     "en": (
         "Unsubscribe",
         "Stop receiving emails from {company} at {email}?",
         "Confirm",
         "Done. {email} will not receive any more emails from {company}.",
-        "This is a test email: the link works, and nothing was recorded.",
+        "This is a test email: the link works, and no company was unsubscribed.",
     ),
     "ar": (
         "إلغاء الاشتراك",
         "هل تريد التوقف عن تلقي رسائل {company} على العنوان {email}؟",
         "تأكيد",
         "تم. لن يتلقى {email} رسائل أخرى من {company}.",
-        "هذه رسالة تجريبية: الرابط يعمل ولم يتم تسجيل أي شيء.",
+        "هذه رسالة تجريبية: الرابط يعمل ولم يتم إلغاء اشتراك أي شركة.",
     ),
 }
 
@@ -434,6 +435,7 @@ async def _unsubscribe(token: str, *, confirm: bool) -> HTMLResponse:
                 f"<p>{escape(question.format(**words))}</p>"
                 f'<form method="post"><button>{escape(button)}</button></form>',
             )
+        await campaigns.stop_for_send(s, send, "unsubscribed")
         if send.kind == "test":
             return _page(send.language, title, f"<p>{escape(test)}</p>")
         await exclusions.add(s, send.to_email, "unsubscribed", "recipient")

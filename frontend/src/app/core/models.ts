@@ -93,3 +93,16 @@ export interface ReplyPage {
   items: Reply[]; total: number; counts: Partial<Record<ReplyCategory, number>>; todo: number;
   reading: boolean; mailbox: string | null; synced_at: string | null; sync_error: string | null; ai: boolean;
 }
+
+export interface CampaignStep { delay_days: number; body: string; }
+export interface CampaignIn { list_id: string; name: string; kind: 'test' | 'real'; language: Language; steps: CampaignStep[]; }
+export type EnrollmentStatus = 'active' | 'finished' | 'replied' | 'bounced' | 'unsubscribed' | 'stopped' | 'failed';
+export interface Campaign extends CampaignIn {
+  id: string; list_name: string; status: 'active' | 'paused' | 'stopped' | 'finished';
+  counts: Partial<Record<EnrollmentStatus, number>>; created_at: string;
+}
+export interface Enrollment {
+  id: string; company_name: string; status: EnrollmentStatus; sent: number;
+  last_sent_at: string | null; next_at: string | null; error: string | null;
+}
+export interface CampaignDetail extends Campaign { enrollments: Enrollment[]; }

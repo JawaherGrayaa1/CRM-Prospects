@@ -463,3 +463,52 @@ class ReplyPatch(BaseModel):
 
 class ReplyCheckOut(BaseModel):
     new: int
+
+
+# ----------------------------------------------------------------------- campaigns
+class CampaignStep(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    delay_days: int = Field(ge=2, le=60)  # at least 2 days between two emails (spec 4.6 bis)
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class CampaignIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    list_id: UUID
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["test", "real"]
+    language: Language = "fr"
+    steps: list[CampaignStep] = Field(min_length=1, max_length=5)
+
+
+class CampaignOut(BaseModel):
+    id: UUID
+    list_id: UUID
+    list_name: str
+    name: str
+    kind: Literal["test", "real"]
+    status: Literal["active", "paused", "stopped", "finished"]
+    language: Language
+    steps: list[CampaignStep]
+    counts: dict[str, int]
+    created_at: datetime
+
+
+class EnrollmentOut(BaseModel):
+    id: UUID
+    company_name: str
+    status: Literal["active", "finished", "replied", "bounced", "unsubscribed", "stopped", "failed"]
+    sent: int
+    last_sent_at: datetime | None
+    next_at: datetime | None
+    error: str | None
+
+
+class CampaignDetail(CampaignOut):
+    enrollments: list[EnrollmentOut]
+
+
+class CampaignStatusIn(BaseModel):
+    status: Literal["active", "paused", "stopped"]

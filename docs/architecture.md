@@ -50,6 +50,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/drafting/` | sender profile, email writer (LLM or template), guardrails, the draft job |
 | `modules/sending/` | logo, HTML email, SMTP, limits, exclusion list, the send job |
 | `modules/replies/` | reading the mailbox (IMAP), matching replies to sent emails, sorting, bounces |
+| `modules/campaigns/` | follow-up sequences: enrol companies, send each step, stop on reply, bounce or unsubscribe |
 | `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
 | `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
 | `api/` | REST routes and schemas |
@@ -77,13 +78,12 @@ confidence that grows with source reliability and cross-source agreement. This a
 "where did you get my details?" (Tunisian law 2004-63, GDPR) and drives scoring
 (EF-26, EF-SRC-08/12/19).
 
-**D4. A Postgres job queue for now; Temporal when sequences arrive.** The lead list
+**D4. A Postgres job queue, no extra infrastructure.** The lead list
 and its job are written in one transaction (no orphan lists or jobs). Workers claim
 with `FOR UPDATE SKIP LOCKED`, locks expire if a worker dies, and failures retry with
-exponential backoff before the list is marked failed. This needs no extra
-infrastructure. Multi-day email sequences ("wait 3 days, follow up if no reply",
-kill switch) are what a durable workflow engine is for, so Temporal is planned for the
-email stage, not this one.
+exponential backoff before the list is marked failed. Multi-day
+email sequences were first planned on Temporal; they run on this queue too (D14), and
+Temporal stays an option if sequences grow branches or many more steps.
 
 **D5. Explainable rules first, AI second.** The rules score (fit, location,
 contactability, data quality, with per-ICP weights) is deterministic and unit-tested,
@@ -203,6 +203,19 @@ checked like an SMTP one: public address, port 993, password typed again when it
 texts are stored in clear like drafts; the spec asks for encryption at rest, which the
 production database has to provide.
 
+**D14. Campaigns: one job per company, and every doubt means "do not send".** A campaign holds
+its follow-up texts; each company in it is an enrollment with its next step and date, driven by
+one job that reschedules itself (`Defer`). Before a follow-up the job reads the mailbox. It waits
+if the mailbox cannot be read or if a reply is still being sorted, so an answer that arrived a
+minute earlier is seen. A reply, a bounce, an unsubscribe or a changed category stops the
+enrollment in the same transaction; "absent" does not. Locks are always taken mailbox first, then
+enrollment. Unique indexes allow one send per step and one real campaign per company's first
+email, and a send whose outcome is unknown is never repeated: the sequence fails instead.
+Follow-ups are fixed texts with two variables, not AI output, so a person has read every word.
+They answer the first email (`In-Reply-To`) and go through the same guards, hours and daily
+limit. Test campaigns go only to the test address, with a minute standing for a day, and never
+touch the company.
+
 ## Data sources
 
 | Source | What it gives | Licence | How it gets in |
@@ -233,7 +246,7 @@ point-in-polygon on OSM admin boundaries.
 ## Next steps
 
 1. Rest of the sending stage: Google and Microsoft OAuth, SPF/DKIM/DMARC checks, several
-   mailboxes, follow-ups, the AI agent (EF-02, EF-06, EF-40, EF-46, EF-54).
+   mailboxes, the AI agent (EF-02, EF-06, EF-40, EF-46, EF-54).
 2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the ERP mock for its REST API.
 3. Email verification provider (valid / risky / invalid) before any sending.
 4. Credits enforcement on the usage ledger, per-plan feature flags.

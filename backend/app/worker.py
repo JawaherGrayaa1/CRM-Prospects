@@ -21,6 +21,7 @@ import structlog
 from app.core.config import get_settings
 from app.core.db import dispose_engines, system_session, tenant_session
 from app.core.logging import configure_logging, get_logger
+from app.modules.campaigns import service as campaigns
 from app.modules.drafting.service import generate_draft, mark_draft_failed
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
@@ -68,18 +69,28 @@ async def _sort_reply_failed(tenant_id: UUID, payload: dict, error: str) -> None
     await replies.sort_failed(tenant_id, UUID(payload["reply_id"]), error)
 
 
+async def _campaign_step(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await campaigns.run_step(tenant_id, UUID(payload["enrollment_id"]))
+
+
+async def _campaign_step_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await campaigns.step_failed(tenant_id, UUID(payload["enrollment_id"]), error)
+
+
 HANDLERS: dict[str, Handler] = {
     "build_lead_list": _build_list,
     "draft_email": _draft_email,
     "send_email": _send_email,
     "read_replies": _read_replies,
     "sort_reply": _sort_reply,
+    "campaign_step": _campaign_step,
 }
 ON_FINAL_FAILURE = {
     "build_lead_list": _build_list_failed,
     "draft_email": _draft_email_failed,
     "send_email": _send_email_failed,
     "sort_reply": _sort_reply_failed,
+    "campaign_step": _campaign_step_failed,
 }
 
 
