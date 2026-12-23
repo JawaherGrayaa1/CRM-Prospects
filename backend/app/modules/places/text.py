@@ -84,7 +84,8 @@ _SOCIAL_HOSTS = (
 
 
 def domain_of(url: str | None) -> str | None:
-    """Registrable-ish domain for a company website, or None for social/hosting URLs."""
+    """Registrable-ish domain for a company website, or None for social/hosting URLs and mail
+    providers (some places give "http://gmail.com" as their website)."""
     if not url:
         return None
     u = url.strip()
@@ -97,7 +98,7 @@ def domain_of(url: str | None) -> str | None:
     if not host or "." not in host:
         return None
     host = host.removeprefix("www.")
-    if any(host == h or host.endswith("." + h) for h in _SOCIAL_HOSTS):
+    if any(host == h or host.endswith("." + h) for h in (*_SOCIAL_HOSTS, *FREE_MAIL_DOMAINS)):
         return None
     return host
 
@@ -170,10 +171,12 @@ GENERIC_LOCALPARTS = {
 }
 FREE_MAIL_DOMAINS = {
     "gmail.com",
+    "googlemail.com",
     "yahoo.com",
     "yahoo.fr",
     "hotmail.com",
     "hotmail.fr",
+    "hotmail.it",
     "outlook.com",
     "outlook.fr",
     "live.com",
@@ -186,6 +189,7 @@ FREE_MAIL_DOMAINS = {
     "msn.com",
     "ymail.com",
     "protonmail.com",
+    "proton.me",
     "gmx.com",
     "gmx.fr",
 }

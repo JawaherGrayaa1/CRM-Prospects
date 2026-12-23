@@ -107,7 +107,9 @@ async def get_sending(db: TenantDB, _: CurrentPrincipal):
 async def put_mailbox(body: MailboxIn, db: TenantDB, p: Manager):
     """Saved only if the server accepts the login. The password is never returned, and must
     be typed again when the server or user changes, so it cannot be sent to another server."""
-    if body.test_recipient and await service.is_prospect_address(db, body.test_recipient):
+    if body.test_recipient and await service.is_prospect_address(
+        db, body.test_recipient, body.email
+    ):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": "test_recipient_is_prospect"}
         )
