@@ -421,6 +421,27 @@ ReplyCategory = Literal[
 ]
 
 
+class SuggestionOut(BaseModel):
+    status: Literal["writing", "ready"]
+    body: str = ""
+    origin: Literal["ai", "template"] | None = None
+    issues: list[IssueOut] = []
+
+
+class AnswerOut(BaseModel):
+    body: str
+    to_email: str
+    sent_at: datetime
+    sent_by: str
+    uncertain: bool  # the connection was cut: it may have left
+
+
+class AnswerIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    body: str = Field(min_length=1, max_length=8000)
+
+
 class ReplyOut(BaseModel):
     id: UUID
     test: bool  # answers a test email: no effect on the company
@@ -442,6 +463,11 @@ class ReplyOut(BaseModel):
     sent_subject: str
     sent_body: str | None
     sent_at: datetime | None
+    suggestion: SuggestionOut | None  # an answer to read, change and send
+    answers: list[AnswerOut]
+    answer_to: str | None  # where an answer would go
+    answer_blocked: str | None  # why none can be sent now
+    opportunity_id: UUID | None
 
 
 class ReplyPage(BaseModel):
@@ -463,6 +489,38 @@ class ReplyPatch(BaseModel):
 
 class ReplyCheckOut(BaseModel):
     new: int
+
+
+# ------------------------------------------------------------------- opportunities
+class ExchangeOut(BaseModel):
+    direction: Literal["in", "out"]
+    at: datetime
+    address: str
+    subject: str
+    text: str
+    category: ReplyCategory | None
+
+
+class OpportunityOut(BaseModel):
+    id: UUID
+    test: bool
+    company_name: str
+    contact_name: str
+    contact_email: str
+    owner: str
+    open: bool
+    status: Literal["pending", "synced", "failed"]
+    reference: str | None  # the opportunity's number in the ERP
+    known_company: bool
+    simulated: bool
+    created_at: datetime
+
+
+class OpportunityDetail(OpportunityOut):
+    phones: list[str]
+    website: str | None
+    address: str | None
+    history: list[ExchangeOut]
 
 
 # ----------------------------------------------------------------------- campaigns

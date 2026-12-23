@@ -10,6 +10,7 @@ import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 import { Paginator } from '../shared/paginator';
+import { ReplyAnswer } from './reply-answer';
 
 type Filter = 'all' | 'todo' | ReplyCategory;
 const REFRESH_MS = 30_000;
@@ -23,7 +24,7 @@ const BOUNCE: Record<string, string> = {
 
 @Component({
   selector: 'app-replies',
-  imports: [FormsModule, RouterLink, DatePipe, Icon, PageHead, Paginator],
+  imports: [FormsModule, RouterLink, DatePipe, Icon, PageHead, Paginator, ReplyAnswer],
   template: `
     <app-page-head [trail]="[{ label: 'Réponses' }]" />
     <div class="section-head"><div><h2>Réponses reçues</h2>
@@ -79,6 +80,10 @@ const BOUNCE: Record<string, string> = {
                 <p class="muted"><span dir="auto">{{ r.from_name }}</span> {{ r.from_name ? '<' + r.from_email + '>' : r.from_email }} · {{ r.received_at | date: 'dd/MM/yyyy HH:mm' }}</p></div>
                 <span class="pill" [class]="r.category ?? 'pending'">{{ label(r.category) }}</span></div>
 
+              @if (r.opportunity_id) {
+                <p class="note"><app-icon name="deal" /><span>Une opportunité a été créée pour ce prospect.
+                  <a [routerLink]="['/opportunities', r.opportunity_id]">Voir l'opportunité</a></span></p>
+              }
               @if (r.test) {
                 <p class="note"><app-icon name="info" /><span>Réponse à un email de test : aucune conséquence pour l'entreprise.</span></p>
               } @else if (r.category === 'unsubscribe') {
@@ -106,6 +111,8 @@ const BOUNCE: Record<string, string> = {
                 <button type="button" [class.light]="r.handled_at" [disabled]="busy()" (click)="edit(r, { handled: !r.handled_at })">
                   @if (!r.handled_at) { <app-icon name="check" /> }{{ r.handled_at ? 'Remettre à traiter' : 'Marquer comme traité' }}</button>
               </div>
+
+              @if (r.category !== 'bounce' && r.category !== 'unsubscribe') { <app-reply-answer [reply]="r" [ai]="p.ai" (changed)="replace($event)" /> }
 
               <div class="divided"><h4>Votre email du {{ r.sent_at | date: 'dd/MM/yyyy' }}</h4>
                 <p dir="auto"><b>{{ r.sent_subject }}</b></p>
@@ -168,7 +175,7 @@ export class RepliesPage {
         if (asked !== this.latest) return;  // a newer filter was chosen meanwhile
         this.page.set(p);
         if (!this.open()) this.openId.set(p.items[0]?.id ?? null);
-        this.again(p.items.some((r) => !r.category) ? SORTING_MS : REFRESH_MS);
+        this.again(p.items.some((r) => !r.category || r.suggestion?.status === 'writing') ? SORTING_MS : REFRESH_MS);
       },
       error: (e) => {
         if (!this.page()) this.toasts.error(errorMessage(e));
@@ -190,13 +197,16 @@ export class RepliesPage {
       error: (e) => { this.checking.set(false); this.toasts.error(errorMessage(e)); this.load(); },
     });
   }
+  replace(now: Reply) {
+    this.page.update((p) => p && { ...p, items: p.items.map((x) => (x.id === now.id ? now : x)) });
+    this.load();
+  }
   edit(r: Reply, change: { category?: ReplyCategory; handled?: boolean }) {
     this.busy.set(true);
     this.api.editReply(r.id, change).subscribe({
       next: (now) => {
         this.busy.set(false);
-        this.page.update((p) => p && { ...p, items: p.items.map((x) => (x.id === now.id ? now : x)) });
-        this.load();
+        this.replace(now);
       },
       error: (e) => { this.busy.set(false); this.toasts.error(errorMessage(e)); this.load(); },
     });

@@ -5,8 +5,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { errorMessage } from '../core/errors';
-import { Labels, sendingReason } from '../core/labels';
-import { Draft, DraftBatch, DraftIssue, DraftPage, DraftStatus, Language, LeadList, SenderProfileOut, Sending } from '../core/models';
+import { Labels, sendingReason, draftIssue } from '../core/labels';
+import { Draft, DraftBatch, DraftPage, DraftStatus, Language, LeadList, SenderProfileOut, Sending } from '../core/models';
 import { EmailFrame } from '../shared/email-frame';
 import { Toasts } from '../core/toasts';
 import { Icon } from '../shared/icon';
@@ -16,17 +16,6 @@ const STATUS: Record<DraftStatus, string> = {
   pending: 'Rédaction…', draft: 'À relire', approved: 'Approuvé', rejected: 'Rejeté', failed: 'Échec',
   sending: 'Envoi prévu', sent: 'Envoyé',
 };
-const ISSUES: Record<string, string> = {
-  empty_subject: "L'objet est vide", empty_body: 'Le message est vide',
-  subject_too_long: "L'objet est trop long", body_too_long: 'Le message est trop long (mots)',
-  placeholder: 'Texte à compléter', forbidden_word: 'Mot interdit',
-  unverified_number: 'Chiffre absent des informations connues, à vérifier',
-  unverified_link: 'Lien ou adresse absent des informations connues, à vérifier',
-  wrong_language: 'La langue du message semble différente',
-  profile_incomplete: "Le profil d'expéditeur est incomplet",
-  no_recipient: 'Aucun destinataire', excluded: "Destinataire dans la liste d'exclusion", personal_mailbox: 'Adresse de messagerie personnelle',
-};
-
 @Component({
   selector: 'app-drafts',
   imports: [FormsModule, RouterLink, EmailFrame, Icon, PageHead],
@@ -244,7 +233,7 @@ export class DraftsPage implements OnInit {
 
   reason = sendingReason;
   label(s: DraftStatus) { return STATUS[s]; }
-  issue(i: DraftIssue) { return (ISSUES[i.code] ?? 'Point à vérifier') + (i.detail && i.code !== 'profile_incomplete' ? ` : ${i.detail}` : ''); }
+  issue = draftIssue;
   blocked(d: Draft) { return d.issues.some((i) => i.severity === 'block'); }
   validated() { return this.list()?.counts['validated'] ?? 0; }
   visible() { return (this.page()?.items ?? []).filter((d) => !this.filter || d.status === this.filter); }

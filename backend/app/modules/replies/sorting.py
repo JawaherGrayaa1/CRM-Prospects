@@ -134,7 +134,7 @@ _ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"\+?\d[\d .()/-]{6,}\d")
 
 
-def _masked(text: str, limit: int) -> str:
+def masked(text: str, limit: int) -> str:
     """The model does not need anybody's address or phone number to sort a message."""
     return _PHONE.sub("[number]", _ADDRESS.sub("[address]", text))[:limit]
 
@@ -143,8 +143,8 @@ async def by_model(
     provider: LLMProvider, sent_subject: str, sent_body: str, subject: str, text: str
 ) -> tuple[str, LLMResult]:
     user = (
-        f"<email>\n{_masked(sent_subject, 300)}\n\n{_masked(sent_body, 3000)}\n</email>\n\n"
-        f"<reply>\n{_masked(subject, 300)}\n\n{_masked(text, 4000)}\n</reply>"
+        f"<email>\n{masked(sent_subject, 300)}\n\n{masked(sent_body, 3000)}\n</email>\n\n"
+        f"<reply>\n{masked(subject, 300)}\n\n{masked(text, 4000)}\n</reply>"
     )
     res = await provider.complete_json(SYSTEM, user, SCHEMA, "reply_category")
     category = res.data.get("category")

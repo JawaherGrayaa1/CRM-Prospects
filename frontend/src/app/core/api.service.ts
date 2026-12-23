@@ -5,7 +5,7 @@ import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
   Campaign, CampaignDetail, CampaignIn, Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
-  Logo, MailboxIn, Reply, ReplyCategory, ReplyPage, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
+  Logo, MailboxIn, Opportunity, OpportunityDetail, Reply, ReplyCategory, ReplyPage, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
 } from './models';
 
 const BASE = '/api/v1';
@@ -133,6 +133,13 @@ export class ApiService {
   }
   checkReplies() { return this.http.post<{ new: number }>(`${BASE}/replies/check`, {}); }
   editReply(id: string, b: { category?: ReplyCategory; handled?: boolean }) { return this.http.patch<Reply>(`${BASE}/replies/${id}`, b); }
+
+  suggestAnswer(id: string) { return this.http.post<Reply>(`${BASE}/replies/${id}/suggestion`, {}); }
+  sendAnswer(id: string, body: string) { return this.http.post<Reply>(`${BASE}/replies/${id}/answer`, { body }); }
+
+  opportunities() { return this.http.get<Opportunity[]>(`${BASE}/opportunities`); }
+  opportunity(id: string) { return this.http.get<OpportunityDetail>(`${BASE}/opportunities/${id}`); }
+  retryOpportunity(id: string) { return this.http.post<OpportunityDetail>(`${BASE}/opportunities/${id}/retry`, {}); }
 
   exportCsv(listId: string, status?: string) {
     let params = new HttpParams();

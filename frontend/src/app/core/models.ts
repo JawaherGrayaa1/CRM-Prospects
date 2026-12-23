@@ -88,6 +88,20 @@ export interface Reply {
   category: ReplyCategory | null; category_source: 'ai' | 'rules' | 'person' | null; bounce: 'hard' | 'soft' | 'blocked' | null;
   handled_at: string | null; handled_by: string | null;
   sent_to: string; sent_subject: string; sent_body: string | null; sent_at: string | null;
+  suggestion: { status: 'writing' | 'ready'; body: string; origin: 'ai' | 'template' | null; issues: DraftIssue[] } | null;
+  answers: { body: string; to_email: string; sent_at: string; sent_by: string; uncertain: boolean }[];
+  answer_to: string | null; answer_blocked: string | null; opportunity_id: string | null;
+}
+export interface Opportunity {
+  id: string; test: boolean; company_name: string; contact_name: string; contact_email: string; owner: string;
+  open: boolean; status: 'pending' | 'synced' | 'failed'; reference: string | null; known_company: boolean;
+  simulated: boolean; created_at: string;
+}
+export interface Exchange {
+  direction: 'in' | 'out'; at: string; address: string; subject: string; text: string; category: ReplyCategory | null;
+}
+export interface OpportunityDetail extends Opportunity {
+  phones: string[]; website: string | null; address: string | null; history: Exchange[];
 }
 export interface ReplyPage {
   items: Reply[]; total: number; counts: Partial<Record<ReplyCategory, number>>; todo: number;

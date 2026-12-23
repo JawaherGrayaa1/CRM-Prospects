@@ -22,9 +22,11 @@ from app.core.config import get_settings
 from app.core.db import dispose_engines, system_session, tenant_session
 from app.core.logging import configure_logging, get_logger
 from app.modules.campaigns import service as campaigns
+from app.modules.crm import service as crm
 from app.modules.drafting.service import generate_draft, mark_draft_failed
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
+from app.modules.replies import answers
 from app.modules.replies import service as replies
 from app.modules.sending.service import mark_send_failed, send_queued
 
@@ -77,6 +79,22 @@ async def _campaign_step_failed(tenant_id: UUID, payload: dict, error: str) -> N
     await campaigns.step_failed(tenant_id, UUID(payload["enrollment_id"]), error)
 
 
+async def _suggest_answer(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await answers.suggest(tenant_id, UUID(payload["reply_id"]))
+
+
+async def _suggest_answer_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await answers.suggest_failed(tenant_id, UUID(payload["reply_id"]))
+
+
+async def _push_opportunity(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await crm.push(tenant_id, UUID(payload["opportunity_id"]))
+
+
+async def _push_opportunity_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await crm.push_failed(tenant_id, UUID(payload["opportunity_id"]))
+
+
 HANDLERS: dict[str, Handler] = {
     "build_lead_list": _build_list,
     "draft_email": _draft_email,
@@ -84,6 +102,8 @@ HANDLERS: dict[str, Handler] = {
     "read_replies": _read_replies,
     "sort_reply": _sort_reply,
     "campaign_step": _campaign_step,
+    "suggest_answer": _suggest_answer,
+    "push_opportunity": _push_opportunity,
 }
 ON_FINAL_FAILURE = {
     "build_lead_list": _build_list_failed,
@@ -91,6 +111,8 @@ ON_FINAL_FAILURE = {
     "send_email": _send_email_failed,
     "sort_reply": _sort_reply_failed,
     "campaign_step": _campaign_step_failed,
+    "suggest_answer": _suggest_answer_failed,
+    "push_opportunity": _push_opportunity_failed,
 }
 
 

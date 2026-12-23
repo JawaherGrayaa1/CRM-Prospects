@@ -54,7 +54,7 @@ async def _detail(db, campaign_id: UUID) -> CampaignDetail:
     found = await _campaigns(db, Campaign.id == campaign_id)
     if not found:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Campaign not found")
-    done = EmailSend.status.in_(("sent", "unknown"))
+    done = EmailSend.status.in_(("sent", "unknown")) & EmailSend.step.is_not(None)
     # A real first email may have left before the campaign: it is found by its draft.
     mine = or_(
         EmailSend.enrollment_id == Enrollment.id,
