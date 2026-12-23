@@ -20,6 +20,7 @@ from app.api.schemas import (
     LeadPage,
     LeadPatch,
     LeadStatus,
+    WebsiteCounts,
 )
 from app.core.security import CurrentPrincipal, Writer
 from app.models import AuditLog, Company, ContactPoint, Icp, Job, Lead, LeadList
@@ -67,6 +68,33 @@ async def _list_out(db, ll: LeadList) -> LeadListOut:
     out.job = JobOut.model_validate(job) if job else None
     out.counts = counts
     return out
+
+
+async def _website_counts(db, ll: LeadList) -> WebsiteCounts:
+    """Sites are read by the web search, then by the enrichment stage for companies that
+    still have no email. Computed here from the stats of both, so that lists built before
+    this existed are right too. A site the web search could not open and enrichment tried
+    again counts as two. Sites already read for an earlier list count as read."""
+    web = ll.stats.get("web_search") or {}
+    dropped = web.get("dropped") or {}
+    found = web.get("sites", 0)
+    unread = dropped.get("unreadable", 0) + dropped.get("blocked_by_robots", 0)
+    # From the saved contacts, not the stats: a site read for an earlier list is not read
+    # again, but its emails are in this list all the same.
+    emails = await db.execute(
+        select(func.count())
+        .select_from(ContactPoint)
+        .where(
+            ContactPoint.company_id.in_(select(Lead.company_id).where(Lead.list_id == ll.id)),
+            ContactPoint.kind == "email",
+            ContactPoint.provenance.contains([{"source": "website"}]),
+        )
+    )
+    return WebsiteCounts(
+        found=found + ll.stats.get("websites_to_read", 0),
+        read=found - unread + ll.stats.get("websites_read_ok", 0),
+        emails=emails.scalar_one(),
+    )
 
 
 @router.post("/lead-lists", response_model=LeadListOut, status_code=status.HTTP_202_ACCEPTED)
@@ -117,7 +145,10 @@ async def list_lists(
 
 @router.get("/lead-lists/{list_id}", response_model=LeadListOut)
 async def get_list(list_id: UUID, db: TenantDB, _: CurrentPrincipal):
-    return await _list_out(db, await _get_list(db, list_id))
+    ll = await _get_list(db, list_id)
+    out = await _list_out(db, ll)
+    out.websites = await _website_counts(db, ll)
+    return out
 
 
 @router.post("/lead-lists/{list_id}/cancel", response_model=LeadListOut)

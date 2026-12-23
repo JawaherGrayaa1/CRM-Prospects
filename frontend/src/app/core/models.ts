@@ -23,6 +23,7 @@ export interface LeadList {
   max_leads: number; stats: Record<string, any>; error: string | null; created_by: string;
   created_at: string; started_at: string | null; completed_at: string | null;
   job: Job | null; counts: Record<string, number>;
+  websites?: { found: number; read: number; emails: number } | null;
 }
 export interface Contact { kind: string; value: string; label: string | null; confidence: number; verification: string; provenance: Record<string, any>[]; }
 export interface Company {
