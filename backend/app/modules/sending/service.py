@@ -39,6 +39,7 @@ from app.modules.drafting.review import draft_issues, emails_by_company
 from app.modules.drafting.writer import footer
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import usage_event
+from app.modules.places.text import FREE_MAIL_DOMAINS
 from app.modules.sending import exclusions, render, secrets, smtp
 from app.modules.sending.logo import Logo
 
@@ -99,17 +100,22 @@ def live_blockers(mailbox: Mailbox | None) -> list[str]:
     return out
 
 
-async def is_prospect_address(s: AsyncSession, email: str) -> bool:
-    """The test address must not be a way round the block on writing to companies."""
+async def is_prospect_address(s: AsyncSession, email: str, sender: str) -> bool:
+    """The test address must not be a way round the block on writing to companies: refused if
+    it is a prospect's address, or at a prospect's own domain. Mail providers belong to
+    nobody, and a colleague of `sender` is fine even when the tenant's own company was found
+    by a search."""
     email = email.strip().lower()
     domain = email.rpartition("@")[2]
     known = select(ContactPoint.id).where(
         ContactPoint.kind == "email", func.lower(ContactPoint.value) == email
     )
+    if (await s.execute(known.limit(1))).first() is not None:
+        return True
+    if domain in FREE_MAIL_DOMAINS or domain == sender.strip().lower().rpartition("@")[2]:
+        return False
     owned = select(Company.id).where(func.lower(Company.domain) == domain)
-    return (await s.execute(known.limit(1))).first() is not None or (
-        await s.execute(owned.limit(1))
-    ).first() is not None
+    return (await s.execute(owned.limit(1))).first() is not None
 
 
 # ------------------------------------------------------------------------ rendering
@@ -185,7 +191,7 @@ async def send_test(s: AsyncSession, draft: EmailDraft, company: Company, actor:
         raise NotSendable("no_mailbox")
     if not mailbox.test_recipient:
         raise NotSendable("no_test_recipient")
-    if await is_prospect_address(s, mailbox.test_recipient):
+    if await is_prospect_address(s, mailbox.test_recipient, mailbox.email):
         raise NotSendable("test_recipient_is_prospect", mailbox.test_recipient)
     if not draft.subject.strip() or not draft.body.strip():
         raise NotSendable("empty")

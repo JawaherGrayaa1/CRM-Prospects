@@ -32,6 +32,9 @@ def test_domains_skip_social_and_hosting():
     assert domain_of("facebook.com/acme") is None
     assert domain_of("https://acme.business.site") is None
     assert domain_of("") is None
+    for mail in ("http://gmail.com/", "www.yahoo.fr", "https://us-mg5.mail.yahoo.com/neo"):
+        assert domain_of(mail) is None
+    assert domain_of("doremail.com") == "doremail.com"
 
 
 def test_name_normalisation_drops_legal_forms():

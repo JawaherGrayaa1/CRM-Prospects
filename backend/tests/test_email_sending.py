@@ -220,6 +220,29 @@ async def test_test_address_cannot_be_a_prospect(client, monkeypatch, inbox):
     assert inbox.received == []
 
 
+async def test_mail_provider_is_not_a_prospect_domain(client, monkeypatch, inbox):
+    """A place listed with "http://gmail.com" as its website blocked every Gmail address."""
+    auth, _, drafts = await _ready(client, monkeypatch, inbox, "send-gmail")
+    async with tenant_session(uuid.UUID(auth["tenant_id"])) as s:
+        ids = (await s.execute(text("SELECT id FROM companies ORDER BY name"))).scalars().all()
+        for cid, domain in zip(ids, ("gmail.com", "sender.example"), strict=False):
+            q = text("UPDATE companies SET domain = :d WHERE id = :i")
+            await s.execute(q, {"d": domain, "i": cid})
+
+    async def save(address):
+        body = _mailbox(inbox, test_recipient=address)
+        r = await client.put("/api/v1/settings/mailbox", json=body, headers=auth["headers"])
+        return r.status_code
+
+    assert await save("monastir.beach@gmail.com") == 422  # a prospect's own address: still no
+    assert await save("collegue@sender.example") == 200  # same domain as the sending mailbox
+    assert await save("moi.test@gmail.com") == 200
+    d = drafts[0]
+    r = await _post(client, auth, f"/drafts/{d['id']}/test-send", version=d["version"])
+    assert r.status_code == 200, r.text
+    assert [rcpt for rcpt, _ in inbox.received] == [["moi.test@gmail.com"]]
+
+
 # ----------------------------------------------------------------------- live sending
 async def test_live_send_unsubscribe_and_no_second_email(client, monkeypatch, inbox):
     auth, list_id, drafts = await _ready(client, monkeypatch, inbox, "send-live")
