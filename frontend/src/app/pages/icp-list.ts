@@ -61,7 +61,7 @@ import { TagList } from '../shared/tag-list';
               <td><div class="actions">
                 <button type="button" class="run" (click)="run(i)" [disabled]="busy() === i.id" [attr.aria-label]="'Lancer ' + i.name"><app-icon name="play" />Lancer</button>
                 <a class="button act" [routerLink]="['/icps', i.id]" title="Modifier" [attr.aria-label]="'Modifier ' + i.name"><app-icon name="edit" /></a>
-                <button type="button" class="act" (click)="askDelete(i)" title="Supprimer" [attr.aria-label]="'Supprimer ' + i.name"><app-icon name="trash" /></button>
+                <button type="button" class="act-supprimer" (click)="askDelete(i)" title="Supprimer" [attr.aria-label]="'Supprimer ' + i.name"><app-icon name="trash" /></button>
               </div></td>
             </tr>
           } @empty {

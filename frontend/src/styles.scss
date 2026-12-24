@@ -107,7 +107,10 @@ button.plain { min-height: 36px; width: 36px; padding: 0; border-radius: 50%; ba
 button.plain:hover { background: #f1f5f9; }
 .act { min-height: 34px; width: 34px; padding: 0; border-radius: 6px; box-shadow: none; background: #fff; color: #475569; border: 1px solid var(--line);
   app-icon { width: 18px; height: 18px; } }
-.act:hover { background: #f1f5f9; }
+  .act-supprimer { min-height: 34px; width: 34px; padding: 0; border-radius: 6px; box-shadow: none; background: #fff; color: #475569; border: 1px solid var(--line);
+  app-icon { width: 18px; height: 18px; } }
+.act-supprimer:hover { background: #cc0e0e; }
+.act:hover { background: #dddcdc; }
 .act.ok.on { background: var(--ok); border-color: var(--ok); color: #fff; }
 .act.ko.on { background: var(--ko); border-color: var(--ko); color: #fff; }
 
