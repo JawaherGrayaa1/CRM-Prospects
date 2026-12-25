@@ -26,7 +26,7 @@ from app.modules.crm import service as crm
 from app.modules.drafting.service import generate_draft, mark_draft_failed
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import ListCancelled, build_lead_list, mark_list_failed
-from app.modules.replies import answers
+from app.modules.replies import agent, answers
 from app.modules.replies import service as replies
 from app.modules.sending.service import mark_send_failed, send_queued
 
@@ -87,6 +87,18 @@ async def _suggest_answer_failed(tenant_id: UUID, payload: dict, error: str) -> 
     await answers.suggest_failed(tenant_id, UUID(payload["reply_id"]))
 
 
+async def _decide_reply(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await agent.decide(tenant_id, UUID(payload["reply_id"]))
+
+
+async def _decide_reply_failed(tenant_id: UUID, payload: dict, error: str) -> None:
+    await agent.decide_failed(tenant_id, UUID(payload["reply_id"]), error)
+
+
+async def _follow_up_reply(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
+    return await agent.follow_up(tenant_id, UUID(payload["reply_id"]), payload["at"])
+
+
 async def _push_opportunity(tenant_id: UUID, payload: dict, job_id: UUID) -> dict | None:
     return await crm.push(tenant_id, UUID(payload["opportunity_id"]))
 
@@ -103,6 +115,8 @@ HANDLERS: dict[str, Handler] = {
     "sort_reply": _sort_reply,
     "campaign_step": _campaign_step,
     "suggest_answer": _suggest_answer,
+    "decide_reply": _decide_reply,
+    "follow_up_reply": _follow_up_reply,
     "push_opportunity": _push_opportunity,
 }
 ON_FINAL_FAILURE = {
@@ -112,6 +126,7 @@ ON_FINAL_FAILURE = {
     "sort_reply": _sort_reply_failed,
     "campaign_step": _campaign_step_failed,
     "suggest_answer": _suggest_answer_failed,
+    "decide_reply": _decide_reply_failed,
     "push_opportunity": _push_opportunity_failed,
 }
 

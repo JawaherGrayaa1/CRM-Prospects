@@ -11,8 +11,9 @@ import { Icon } from '../shared/icon';
 import { PageHead } from '../shared/page-head';
 import { Paginator } from '../shared/paginator';
 import { ReplyAnswer } from './reply-answer';
+import { ReplyNextStep } from './reply-next-step';
 
-type Filter = 'all' | 'todo' | ReplyCategory;
+type Filter = 'all' | 'todo' | 'planned' | ReplyCategory;
 const REFRESH_MS = 30_000;
 const SORTING_MS = 3_000;
 
@@ -24,7 +25,7 @@ const BOUNCE: Record<string, string> = {
 
 @Component({
   selector: 'app-replies',
-  imports: [FormsModule, RouterLink, DatePipe, Icon, PageHead, Paginator, ReplyAnswer],
+  imports: [FormsModule, RouterLink, DatePipe, Icon, PageHead, Paginator, ReplyAnswer, ReplyNextStep],
   template: `
     <app-page-head [trail]="[{ label: 'Réponses' }]" />
     <div class="section-head"><div><h2>Réponses reçues</h2>
@@ -64,7 +65,9 @@ const BOUNCE: Record<string, string> = {
                     <small class="muted">{{ r.received_at | date: 'dd/MM HH:mm' }}</small></span>
                   <span class="excerpt muted" dir="auto">{{ r.category === 'bounce' ? 'Email non remis à ' + r.sent_to : r.body || '(message vide)' }}</span>
                   <span class="marks"><span class="pill" [class]="r.category ?? 'pending'">{{ label(r.category) }}</span>
-                    @if (r.test) { <span class="tag">Test</span> }</span>
+                    @if (r.test) { <span class="tag">Test</span> }
+                    @if (r.follow_up_at) { <span class="tag">Relance {{ r.follow_up_at | date: 'dd/MM' }}</span> }
+                    @else if (r.decision?.status === 'due') { <span class="tag">À relancer</span> }</span>
                 </button>
               }
             </div>
@@ -96,6 +99,10 @@ const BOUNCE: Record<string, string> = {
               }
               @if (r.attachments.length) {
                 <p class="muted after">Pièces jointes, à ouvrir dans votre messagerie : {{ r.attachments.join(', ') }}</p>
+              }
+
+              @if (r.category && !settled.includes(r.category) && (p.agent || r.decision)) {
+                <app-reply-next-step [reply]="r" [agent]="p.agent" (changed)="replace($event)" />
               }
 
               <div class="actions divided">
@@ -142,12 +149,14 @@ export class RepliesPage {
   busy = signal(false);
   checking = signal(false);
   info = signal('');
+  settled: ReplyCategory[] = ['bounce', 'unsubscribe', 'absent'];  // nothing left to choose
   choices = (Object.keys(REPLY_CATEGORY) as ReplyCategory[]).filter((c) => c !== 'bounce');
   filters = computed(() => {
     const p = this.page()!;
     const all = Object.values(p.counts).reduce((a, b) => a + b, 0);
     return [
       { key: 'all' as Filter, label: 'Toutes', count: all }, { key: 'todo' as Filter, label: 'À traiter', count: p.todo },
+      ...(p.planned || this.filter() === 'planned' ? [{ key: 'planned' as Filter, label: 'Relances prévues', count: p.planned }] : []),
       ...(Object.keys(REPLY_CATEGORY) as ReplyCategory[]).filter((c) => p.counts[c] || c === this.filter())
         .map((c) => ({ key: c as Filter, label: REPLY_CATEGORY[c], count: p.counts[c] ?? 0 })),
     ];
@@ -170,12 +179,12 @@ export class RepliesPage {
   load() {
     clearTimeout(this.timer);
     const f = this.filter(), asked = ++this.latest;
-    this.api.replies({ todo: f === 'todo', category: f === 'all' || f === 'todo' ? undefined : f, limit: this.limit(), offset: this.offset() }).subscribe({
+    this.api.replies({ todo: f === 'todo', planned: f === 'planned', category: f === 'all' || f === 'todo' || f === 'planned' ? undefined : f, limit: this.limit(), offset: this.offset() }).subscribe({
       next: (p) => {
         if (asked !== this.latest) return;  // a newer filter was chosen meanwhile
         this.page.set(p);
         if (!this.open()) this.openId.set(p.items[0]?.id ?? null);
-        this.again(p.items.some((r) => !r.category || r.suggestion?.status === 'writing') ? SORTING_MS : REFRESH_MS);
+        this.again(p.items.some((r) => !r.category || r.suggestion?.status === 'writing' || r.decision?.status === 'thinking') ? SORTING_MS : REFRESH_MS);
       },
       error: (e) => {
         if (!this.page()) this.toasts.error(errorMessage(e));

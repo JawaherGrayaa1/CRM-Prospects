@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import re
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
@@ -428,6 +429,27 @@ class SuggestionOut(BaseModel):
     issues: list[IssueOut] = []
 
 
+NextStep = Literal["answer", "follow_up", "opportunity", "hand_over", "stop"]
+
+
+class DecisionOut(BaseModel):
+    """The next step for a reply: proposed by the agent, then settled by a person."""
+
+    # due: the follow-up date has come; done: the answer it asked for was sent
+    status: Literal["thinking", "proposed", "approved", "dismissed", "failed", "due", "done"]
+    action: NextStep | None = None
+    by: Literal["agent", "person"] | None = None
+    reason: str = ""
+    date: dt.date | None = None
+    owner: str | None = None  # hand_over: the salesperson
+
+
+class NextStepIn(BaseModel):
+    # An answer is approved by sending it.
+    action: Literal["follow_up", "opportunity", "hand_over", "stop", "dismiss"]
+    date: dt.date | None = None
+
+
 class AnswerOut(BaseModel):
     body: str
     to_email: str
@@ -464,6 +486,8 @@ class ReplyOut(BaseModel):
     sent_body: str | None
     sent_at: datetime | None
     suggestion: SuggestionOut | None  # an answer to read, change and send
+    decision: DecisionOut | None
+    follow_up_at: datetime | None  # planned: the reply comes back to the to-do list then
     answers: list[AnswerOut]
     answer_to: str | None  # where an answer would go
     answer_blocked: str | None  # why none can be sent now
@@ -475,11 +499,13 @@ class ReplyPage(BaseModel):
     total: int
     counts: dict[str, int]
     todo: int
+    planned: int  # follow-ups waiting for their date
     reading: bool
     mailbox: str | None
     synced_at: datetime | None
     sync_error: str | None
     ai: bool
+    agent: bool
 
 
 class ReplyPatch(BaseModel):

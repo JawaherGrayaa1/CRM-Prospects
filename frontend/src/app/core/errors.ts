@@ -20,6 +20,7 @@ const FIELDS: Record<string, string> = {
   hour_start: 'À partir de (heure)', hour_end: "Jusqu'à (heure)", timezone: 'Fuseau horaire', value: 'Adresse ou domaine',
   // campaigns
   delay_days: "Jours après l'email précédent", list_id: 'Liste de prospects', steps: 'Relances',
+  date: 'Date de la relance',
   // emails and login
   subject: 'Objet', body: 'Message', to_email: 'À', instructions: 'Consigne',
   erp_tenant_id: 'Identifiant partenaire ERP', tenant_name: "Nom de l'entreprise", email: 'Email',

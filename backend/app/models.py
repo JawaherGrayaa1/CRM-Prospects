@@ -315,6 +315,8 @@ class EmailReply(Base):
     category_source: Mapped[str | None] = mapped_column(Text)
     bounce: Mapped[str | None] = mapped_column(Text)
     suggestion: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    decision: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handled_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

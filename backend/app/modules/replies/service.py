@@ -35,7 +35,7 @@ from app.modules.campaigns import service as campaigns
 from app.modules.crm import service as crm
 from app.modules.jobs import queue
 from app.modules.leads.pipeline import usage_event
-from app.modules.replies import answers, imap, parse, sorting
+from app.modules.replies import agent, answers, imap, parse, sorting
 from app.modules.scoring.llm import LLMProvider, get_provider
 from app.modules.sending import exclusions, secrets
 from app.modules.sending.service import load_mailbox
@@ -293,6 +293,7 @@ async def set_category(
     await crm.follow_reply(s, reply, send, category, actor)
     if category == "interested" and reply.suggestion is None:
         await answers.suggest_soon(s, reply)
+    await agent.follow_category(s, reply, actor)
 
 
 async def _act_on_company(
