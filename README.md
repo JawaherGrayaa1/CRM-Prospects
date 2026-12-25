@@ -166,9 +166,11 @@ Opportunities that come from tests are marked **Test** and will never be handed 
 ## Existing clients from the ERP
 
 Searches leave out companies that are already clients in the ERP: same website or email domain,
-same phone, or same name. Inactive clients are left out too, unless the profile has the source
-**Clients inactifs de Wind ERP**: they then become prospects when their name matches the profile's
-sectors or keywords (the ERP gives no activity, and usually no address). To read the real list
+same phone, or same name. To sell something new to clients, tick the source **Clients de Wind ERP**
+in a profile: they are then prospects, active or not. The ERP does not give their activity, so with
+sectors or keywords in the profile only those that match by name, or that another source also
+found, are listed, and the page says how many are not. A profile with no sector, category or
+keyword and only this source lists every client. To read the real list
 (`GET /api/wind-crm/tiers/contacts`), set `WP_ERP_BASE_URL` and `WP_ERP_DEV_TENANT_ID` in
 `.env` (and `WP_ERP_TOKEN` if the ERP asks for one). The ERP answers with the clients of all its
 tenants, and only those of this tenant number are used, unless `WP_ERP_ALL_TENANTS=true`. Then check the connection:

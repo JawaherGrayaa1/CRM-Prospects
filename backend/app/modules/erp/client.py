@@ -72,12 +72,10 @@ class HandOver:
 class ErpClient(Protocol):
     simulated: bool
 
-    async def existing_customers(self, tenant_id: UUID, former: bool = True) -> ExistingCustomers:
-        """`former`: count inactive clients too."""
-        ...
+    async def existing_customers(self, tenant_id: UUID) -> ExistingCustomers: ...
 
-    async def former_clients(self, tenant_id: UUID) -> list[dict] | None:
-        """Inactive clients as the ERP gives them; None when no real ERP is connected."""
+    async def clients(self, tenant_id: UUID) -> list[dict] | None:
+        """Clients as the ERP gives them, active or not; None when no real ERP is connected."""
         ...
 
     async def save_opportunity(self, tenant_id: UUID, given: HandOver) -> dict:
@@ -93,10 +91,10 @@ class MockErpClient:
     def __init__(self, fixture: Path | None = None):
         self._fixture = fixture
 
-    async def former_clients(self, tenant_id: UUID) -> list[dict] | None:
+    async def clients(self, tenant_id: UUID) -> list[dict] | None:
         return None
 
-    async def existing_customers(self, tenant_id: UUID, former: bool = True) -> ExistingCustomers:
+    async def existing_customers(self, tenant_id: UUID) -> ExistingCustomers:
         out = ExistingCustomers()
         if not self._fixture or not self._fixture.exists():
             return out
@@ -137,14 +135,10 @@ class RestErpClient(MockErpClient):
         super().__init__()
         self._s = settings
 
-    async def former_clients(self, tenant_id: UUID) -> list[dict] | None:
-        return [c for c in await self._clients(tenant_id) if is_former(c)]
+    async def existing_customers(self, tenant_id: UUID) -> ExistingCustomers:
+        return customer_keys(await self.clients(tenant_id))
 
-    async def existing_customers(self, tenant_id: UUID, former: bool = True) -> ExistingCustomers:
-        clients = await self._clients(tenant_id)
-        return customer_keys([c for c in clients if former or not is_former(c)])
-
-    async def _clients(self, tenant_id: UUID) -> list[dict]:
+    async def clients(self, tenant_id: UUID) -> list[dict]:
         erp_tenant = await self._erp_tenant(tenant_id)
         key = (self._s.erp_base_url, erp_tenant)
         hit = _cache.get(key)
@@ -226,10 +220,6 @@ class RestErpClient(MockErpClient):
         if not isinstance(rows, list) or not all(isinstance(x, dict) for x in rows):
             raise ErpError(f"page {page}: unexpected answer")
         return rows
-
-
-def is_former(client: dict) -> bool:
-    return client.get("state") == "INACTIVE"
 
 
 def phones_of(client: dict) -> list[str]:

@@ -558,10 +558,10 @@ async def build_lead_list(
             .values(status="running", started_at=func.now(), error=None)
         )
     await _progress(tenant_id, job_id, lock_s, stage="erp_clients")
-    # Active clients are never prospects. Inactive ones are, when the profile asks for them.
-    win_back = ERP_SOURCE in (icp.get("sources") or ())
-    existing = await deps.erp.existing_customers(tenant_id, former=not win_back)
-    former = await deps.erp.former_clients(tenant_id) if win_back else None
+    # The other sources never return a client. With the ERP as a source, clients are wanted.
+    want_clients = ERP_SOURCE in (icp.get("sources") or ())
+    existing = await deps.erp.existing_customers(tenant_id)
+    clients = await deps.erp.clients(tenant_id) if want_clients else None
     await _progress(tenant_id, job_id, lock_s, stage="search")
 
     async def search_database():
@@ -576,11 +576,12 @@ async def build_lead_list(
         records = records + web.records
         per_source[WEB_SOURCE] = len(web.records)
         stats["web_search"] = web.stats
-    if former is not None:
-        from_erp = erp_candidates(former, query_from_icp(icp))
+    if clients is not None:
+        from_erp, unknown = erp_candidates(clients, query_from_icp(icp), records)
         records = records + from_erp
         per_source[ERP_SOURCE] = len(from_erp)
-    elif win_back:
+        stats["erp_clients_not_matched"] = unknown
+    elif want_clients:
         not_loaded.append(ERP_SOURCE)
     async with tenant_session(tenant_id) as s:
         if not_loaded:
@@ -593,7 +594,7 @@ async def build_lead_list(
             "merged_companies": len(merged),
         }
         before = len(merged)
-        merged = [m for m in merged if not _is_customer(m, existing)]
+        merged = [m for m in merged if ERP_SOURCE in m.sources or not _is_customer(m, existing)]
         stats["excluded_existing_customers"] = before - len(merged)
         if icp.get("require_contact"):
             before = len(merged)
@@ -631,6 +632,7 @@ async def build_lead_list(
                 await save_website_results(s, crow, results, f"lead_list:{list_id}")
         await _check_not_cancelled(s, list_id)
     company_ids = list(dict.fromkeys(ids[i] for i in range(len(merged))))
+    client_ids = {ids[i] for i, m in enumerate(merged) if ERP_SOURCE in m.sources}
     source_conf = {}
     for i, m in enumerate(merged):
         source_conf[ids[i]] = (
@@ -739,10 +741,14 @@ async def build_lead_list(
         (sc for sc in scored if sc.final >= min_score),
         key=lambda x: (x.final, x.rule.components["contactability"], x.company["name"] or ""),
         reverse=True,
-    )[: ll.max_leads]
+    )
+    # The size limit is for companies found outside: the user's own clients all stay.
+    outside = [sc.company_id for sc in ranked if sc.company_id not in client_ids]
+    kept = client_ids.union(outside[: ll.max_leads])
+    ranked = [sc for sc in ranked if sc.company_id in kept]
     async with tenant_session(tenant_id) as s:
         await _check_not_cancelled(s, list_id)
-        if ranked:
+        for start in range(0, len(ranked), 500):
             await s.execute(
                 insert(Lead).values(
                     [
@@ -762,7 +768,7 @@ async def build_lead_list(
                                 "ai_prompt": PROMPT_VERSION if sc.ai is not None else None,
                             },
                         }
-                        for i, sc in enumerate(ranked)
+                        for i, sc in enumerate(ranked[start : start + 500], start)
                     ]
                 )
             )

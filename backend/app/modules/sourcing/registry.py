@@ -10,7 +10,7 @@ _CONNECTORS: dict[str, SourceConnector] = {
 # Searched on the Internet at run time (modules/websearch), so not a table connector:
 # it needs no transaction and its volume cannot be counted in advance.
 WEB_SOURCE = "web"
-# Former clients, read from the ERP at run time (sourcing/erp_clients).
+# Clients, read from the ERP at run time (sourcing/erp_clients).
 ERP_SOURCE = "erp"
 LIVE_SOURCES = (WEB_SOURCE, ERP_SOURCE)
 
