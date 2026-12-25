@@ -168,9 +168,9 @@ class RestErpClient(MockErpClient):
         raise ErpError(f"no ERP tenant number for '{ref}' (see WP_ERP_DEV_TENANT_ID)")
 
     async def fetch_clients(self, erp_tenant: str) -> list[dict]:
-        """Every client of the tenant, inactive ones included. Pages are read until one is
-        empty: this needs no paging field in the answer and works whether the first page is 0
-        or 1 (a server may answer page 0 like page 1, or repeat its last page forever)."""
+        """Every client of the tenant, inactive ones included. The ERP answers with the clients
+        of every tenant mixed together, and with some rows twice. Pages are read until one is
+        empty, which works even if a server starts at page 1 or repeats its last page."""
         s = self._s
         headers = {"Accept": "application/json"}
         if s.erp_token and (token := s.erp_token.get_secret_value().strip()):
@@ -230,8 +230,11 @@ def is_former(client: dict) -> bool:
 
 
 def phones_of(client: dict) -> list[str]:
-    """The "phone" field is typed by hand and may hold several numbers."""
-    found = (normalize_phone(p) for p in re.split(r"[/;,]", client.get("phone") or ""))
+    """Of the client and its addresses. Typed by hand: a field may hold several numbers."""
+    fields = [client.get("phone")]
+    for a in client.get("tiers_address") or []:
+        fields += [a.get("mobile"), a.get("profPhone")]
+    found = (normalize_phone(p) for f in fields if f for p in re.split(r"[/;,]", f))
     return list(dict.fromkeys(p[0] for p in found if p))
 
 
@@ -239,7 +242,8 @@ def customer_keys(clients: list[dict]) -> ExistingCustomers:
     """What identifies the clients. "web" may hold any word: what is not usable is left out."""
     out = ExistingCustomers()
     for c in clients:
-        for site in (c.get("web"), (c.get("email") or "").partition("@")[2]):
+        emails = [c.get("email"), *(a.get("email") for a in c.get("tiers_address") or [])]
+        for site in (c.get("web"), *((e or "").partition("@")[2] for e in emails)):
             if d := domain_of(site):
                 out.domains.add(d)
         out.phones.update(phones_of(c))

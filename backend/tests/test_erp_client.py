@@ -52,11 +52,14 @@ def test_keys_from_what_people_type():
             ],
             row(3, name="", phone="00", email="x@gmail.com", alternative_Name="Béta")["client"],
             row(4, name=None, email="contact@gamma.tn")["client"],
+            row(5, name=None, tiers_address=[{"mobile": "98 000 009", "email": "a@delta.tn"}])[
+                "client"
+            ],
         ]
     )
     assert k.names == {"nissaf", "alpha", "beta"}
-    assert k.phones == {"+21625450898", "+21671000005", "+21698000002"}
-    assert k.domains == {"alpha.tn", "gamma.tn"}
+    assert k.phones == {"+21625450898", "+21671000005", "+21698000002", "+21698000009"}
+    assert k.domains == {"alpha.tn", "gamma.tn", "delta.tn"}
 
 
 @pytest.mark.parametrize(

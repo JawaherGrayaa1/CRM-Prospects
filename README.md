@@ -169,8 +169,9 @@ Searches leave out companies that are already clients in the ERP: same website o
 same phone, or same name. Inactive clients are left out too, unless the profile has the source
 **Clients inactifs de Wind ERP**: they then become prospects when their name matches the profile's
 sectors or keywords (the ERP gives no activity, and usually no address). To read the real list
-(`GET /api/wind-crm/tiers/contacts`), set `WP_ERP_BASE_URL`, `WP_ERP_TOKEN` and
-`WP_ERP_DEV_TENANT_ID` in `.env`, then check the connection:
+(`GET /api/wind-crm/tiers/contacts`), set `WP_ERP_BASE_URL` and `WP_ERP_DEV_TENANT_ID` in
+`.env` (and `WP_ERP_TOKEN` if the ERP asks for one). The ERP answers with the clients of all its
+tenants, and only those of this tenant number are used. Then check the connection:
 
 ```bash
 docker compose up -d
@@ -219,7 +220,7 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_WEB_SEARCH_PROVIDER` | `none` (`searxng` in Docker Compose) | live web search engine: `none`, `searxng` or `brave` (needs `WP_BRAVE_API_KEY`) |
 | `WP_WEB_SEARCH_MAX_QUERIES` / `WP_WEB_SEARCH_MAX_SITES_PER_LIST` | `12` / `60` | queries sent and websites opened per list |
 | `WP_ERP_BASE_URL` | unset | address of the ERP, without path; unset: the ERP is simulated |
-| `WP_ERP_TOKEN` | unset | access token of an ERP user, sent as `Authorization: Bearer` |
+| `WP_ERP_TOKEN` | unset | access token of an ERP user, sent as `Authorization: Bearer`; not needed by the test server |
 | `WP_ERP_DEV_TENANT_ID` | unset | ERP tenant number that a dev login with a free name (`demo-partner`) stands for |
 | `WP_ERP_MOCK_CUSTOMERS` | unset | simulated ERP only: JSON file of existing customers to exclude |
 
