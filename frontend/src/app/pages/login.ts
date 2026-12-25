@@ -52,7 +52,7 @@ export class LoginPage {
       next: (r) => {
         this.auth.set({ token: r.access_token, tenantId: r.tenant_id, email: this.email,
                         tenantName: this.tenantName });
-        this.router.navigate(['/icps']);
+        this.router.navigate(['/dashboard']);
       },
       error: (e) => { this.toasts.error(errorMessage(e, { 404: "Cette connexion n'est pas disponible ici. Passez par Wind ERP." })); this.busy.set(false); },
     });

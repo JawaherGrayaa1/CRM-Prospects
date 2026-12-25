@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.api import (
     routes_auth,
     routes_campaigns,
+    routes_dashboard,
     routes_drafts,
     routes_icps,
     routes_lists,
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
     for r in (
         routes_auth,
         routes_campaigns,
+        routes_dashboard,
         routes_reference,
         routes_replies,
         routes_opportunities,

@@ -27,6 +27,7 @@ const NARROW = '(max-width: 960px)';
               <app-icon class="chevron" [name]="groupOpen() ? 'down' : 'right'" />
             </button>
             @if (groupOpen()) {
+              <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="chart" />Tableau de bord</a>
               <a routerLink="/icps" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="target" />Profils cibles</a>
               <a routerLink="/lists" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="list" />Listes de prospects</a>
               <a routerLink="/campaigns" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon name="play" />Campagnes</a>

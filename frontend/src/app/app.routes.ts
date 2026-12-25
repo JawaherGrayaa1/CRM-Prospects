@@ -11,7 +11,8 @@ export const routes: Routes = [
     path: '',
     canActivate: [authGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'icps' },
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: 'dashboard', loadComponent: () => import('./pages/dashboard').then((m) => m.DashboardPage) },
       { path: 'icps', loadComponent: () => import('./pages/icp-list').then((m) => m.IcpListPage) },
       { path: 'icps/new', loadComponent: () => import('./pages/icp-form').then((m) => m.IcpFormPage) },
       { path: 'icps/:id', loadComponent: () => import('./pages/icp-form').then((m) => m.IcpFormPage) },

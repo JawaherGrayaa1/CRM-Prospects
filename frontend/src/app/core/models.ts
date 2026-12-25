@@ -120,3 +120,17 @@ export interface Enrollment {
   last_sent_at: string | null; next_at: string | null; error: string | null;
 }
 export interface CampaignDetail extends Campaign { enrollments: Enrollment[]; }
+
+export interface DashboardFigures { sent: number; contacted: number; replied: number; meetings: number | null; opportunities: number; }
+export interface DashboardWeek { start: string; number: number; replies: number; }
+export interface DashboardEvent {
+  type: 'sent' | 'follow_up' | 'reply' | 'blocked' | 'paused' | 'to_validate' | 'unsubscribed'; at: string; count: number;
+  company: string | null; list_id: string | null; list_name: string | null; detail: string | null;
+}
+export interface DashboardCampaign {
+  id: string; name: string; test: boolean; status: 'active' | 'paused'; contacted: number; replied: number; meetings: number | null;
+}
+export interface Dashboard {
+  days: number; test: boolean; current: DashboardFigures; previous: DashboardFigures;
+  weeks: DashboardWeek[]; activity: DashboardEvent[]; campaigns: DashboardCampaign[];
+}
