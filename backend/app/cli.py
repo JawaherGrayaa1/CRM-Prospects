@@ -165,8 +165,9 @@ def check_erp(
         typer.echo(f"ERP: {e}", err=True)
         raise typer.Exit(1) from e
     k = customer_keys(clients)
+    whose = f"tenant {tenant}" if tenant else "all tenants"
     typer.echo(
-        f"{len(clients)} clients of {f'tenant {tenant}' if tenant else 'all tenants'}: {len(k.names)} names, "
+        f"{len(clients)} clients of {whose}: {len(k.names)} names, "
         f"{len(k.phones)} phone numbers, {len(k.domains)} website or email domains."
     )
 

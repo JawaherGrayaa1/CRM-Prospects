@@ -170,9 +170,10 @@ class RestErpClient(MockErpClient):
         raise ErpError(f"no ERP tenant number for '{ref}' (see WP_ERP_DEV_TENANT_ID)")
 
     async def fetch_clients(self, erp_tenant: str | None) -> list[dict]:
-        """Every client of the tenant (None: of all tenants), inactive ones included. The ERP answers with the clients
-        of every tenant mixed together, and with some rows twice. Pages are read until one is
-        empty, which works even if a server starts at page 1 or repeats its last page."""
+        """Every client of the tenant (None: of all tenants), inactive ones included.
+        The ERP answers with the clients of every tenant mixed together, and with some rows
+        twice. Pages are read until one is empty, which works even if a server starts at page 1
+        or repeats its last page."""
         s = self._s
         headers = {"Accept": "application/json"}
         if s.erp_token and (token := s.erp_token.get_secret_value().strip()):
