@@ -43,8 +43,15 @@ from app.modules.scoring import rules
 from app.modules.scoring.ai import PROMPT_VERSION, ai_score, combine
 from app.modules.scoring.llm import LLMError, LLMNotConfigured, LLMProvider, get_provider
 from app.modules.sourcing.base import CandidateRecord, SearchQuery
+from app.modules.sourcing.erp_clients import candidates as erp_candidates
 from app.modules.sourcing.merge import MergedCompany, merge_records
-from app.modules.sourcing.registry import WEB_SOURCE, WEBSITE_RELIABILITY, get_connector
+from app.modules.sourcing.registry import (
+    ERP_SOURCE,
+    LIVE_SOURCES,
+    WEB_SOURCE,
+    WEBSITE_RELIABILITY,
+    get_connector,
+)
 from app.modules.websearch.providers import WebSearchProvider, get_web_search
 from app.modules.websearch.service import WebSearchOutcome, search_web
 
@@ -53,7 +60,13 @@ log = get_logger(__name__)
 # Credit cost per billable action (spec §3.2). Local reference data costs nothing.
 CREDIT_COSTS = {"search": 0, "website_read": 1, "ai_score": 1, "ai_draft": 1, "web_search": 1}
 ENRICH_TTL = timedelta(days=30)
-SOURCE_RELIABILITY = {"overture": 0.65, "osm": 0.55, "website": WEBSITE_RELIABILITY, "web": 0.6}
+SOURCE_RELIABILITY = {
+    "overture": 0.65,
+    "osm": 0.55,
+    "website": WEBSITE_RELIABILITY,
+    "web": 0.6,
+    "erp": 0.8,
+}
 
 
 class ListCancelled(Exception):
@@ -170,8 +183,8 @@ async def _search(
     per_source: dict[str, int] = {}
     not_loaded: list[str] = []
     for key in icp.get("sources") or ["overture", "osm"]:
-        if key == WEB_SOURCE:
-            continue  # searched live, see _search_live
+        if key in LIVE_SOURCES:
+            continue  # read at run time, see build_lead_list
         conn = get_connector(key)
         found = await conn.search(s, q, settings.max_candidates_per_search)
         per_source[key] = len(found)
@@ -544,9 +557,12 @@ async def build_lead_list(
             .where(LeadList.id == list_id)
             .values(status="running", started_at=func.now(), error=None)
         )
+    await _progress(tenant_id, job_id, lock_s, stage="erp_clients")
+    # Active clients are never prospects. Inactive ones are, when the profile asks for them.
+    win_back = ERP_SOURCE in (icp.get("sources") or ())
+    existing = await deps.erp.existing_customers(tenant_id, former=not win_back)
+    former = await deps.erp.former_clients(tenant_id) if win_back else None
     await _progress(tenant_id, job_id, lock_s, stage="search")
-
-    existing = await deps.erp.existing_customers(tenant_id)
 
     async def search_database():
         async with tenant_session(tenant_id) as s:
@@ -560,6 +576,12 @@ async def build_lead_list(
         records = records + web.records
         per_source[WEB_SOURCE] = len(web.records)
         stats["web_search"] = web.stats
+    if former is not None:
+        from_erp = erp_candidates(former, query_from_icp(icp))
+        records = records + from_erp
+        per_source[ERP_SOURCE] = len(from_erp)
+    elif win_back:
+        not_loaded.append(ERP_SOURCE)
     async with tenant_session(tenant_id) as s:
         if not_loaded:
             stats["sources_not_loaded"] = not_loaded

@@ -96,6 +96,7 @@ const SOURCES: Record<string, Omit<SourceInfo, 'key'>> = {
   overture: { label: 'Overture Maps', icon: 'pin' },
   osm: { label: 'OpenStreetMap', icon: 'map' },
   web: { label: 'Recherche web', icon: 'prospecting' },
+  erp: { label: 'Wind ERP', icon: 'deal' },
   website: { label: 'Site web', icon: 'globe' },
 };
 export const sourceInfo = (key: string): SourceInfo => ({ key, ...(SOURCES[key] ?? { label: key, icon: 'info' as const }) });

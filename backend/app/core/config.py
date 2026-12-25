@@ -87,6 +87,19 @@ class Settings(BaseSettings):
     test_sends_per_day: int = 50
     reply_check_interval_s: int = 120  # how often each mailbox is read for replies
 
+    # WIND ERP. Address without path, e.g. https://erp.example.com. Empty: the ERP is simulated.
+    erp_base_url: str = ""
+    erp_token: SecretStr | None = None  # sent as "Authorization: Bearer ..."
+    # The ERP tenant that dev logins with a free name ("demo-partner") stand for.
+    erp_dev_tenant_id: str = ""
+    # Use the clients of every ERP tenant, for every login. For the test ERP only: companies
+    # then see each other's clients in their searches.
+    erp_all_tenants: bool = False
+    erp_page_size: int = 100
+    erp_max_pages: int = 1000
+    erp_timeout_s: float = 30.0
+    erp_cache_s: int = 600  # searches close together read the client list once per worker
+
     # Worker
     worker_poll_interval_s: float = 1.0
     worker_job_timeout_s: int = 1800

@@ -160,8 +160,26 @@ the reply in **Réponses** (by the AI, or a standard text when none is set). The
 by itself: you read the text, change it and click on send. Answers to test replies go to your test
 address; answers to companies need `WP_SENDING_MODE=live`.
 
-The ERP does not expose its CRM yet, so the hand-over is simulated: nothing is written in the ERP.
+The ERP has no endpoint for opportunities yet, so the hand-over is simulated: nothing is written in the ERP.
 Opportunities that come from tests are marked **Test** and will never be handed over.
+
+## Existing clients from the ERP
+
+Searches leave out companies that are already clients in the ERP: same website or email domain,
+same phone, or same name. Inactive clients are left out too, unless the profile has the source
+**Clients inactifs de Wind ERP**: they then become prospects when their name matches the profile's
+sectors or keywords (the ERP gives no activity, and usually no address). To read the real list
+(`GET /api/wind-crm/tiers/contacts`), set `WP_ERP_BASE_URL` and `WP_ERP_DEV_TENANT_ID` in
+`.env` (and `WP_ERP_TOKEN` if the ERP asks for one). The ERP answers with the clients of all its
+tenants, and only those of this tenant number are used, unless `WP_ERP_ALL_TENANTS=true`. Then check the connection:
+
+```bash
+docker compose up -d
+docker compose run --rm worker python -m app.cli check-erp
+```
+
+If the list cannot be read in full, the search fails instead of offering clients as prospects.
+Each worker keeps the list for 10 minutes.
 
 ### Tests
 
@@ -201,7 +219,11 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_CRAWLER_JS_CONCURRENCY` / `WP_CRAWLER_JS_TIMEOUT_S` | `2` / `20` | browser pages at once per worker; time limit per render |
 | `WP_WEB_SEARCH_PROVIDER` | `none` (`searxng` in Docker Compose) | live web search engine: `none`, `searxng` or `brave` (needs `WP_BRAVE_API_KEY`) |
 | `WP_WEB_SEARCH_MAX_QUERIES` / `WP_WEB_SEARCH_MAX_SITES_PER_LIST` | `12` / `60` | queries sent and websites opened per list |
-| `WP_ERP_MOCK_CUSTOMERS` | unset | JSON file of existing ERP customers to exclude |
+| `WP_ERP_BASE_URL` | unset | address of the ERP, without path; unset: the ERP is simulated |
+| `WP_ERP_TOKEN` | unset | access token of an ERP user, sent as `Authorization: Bearer`; not needed by the test server |
+| `WP_ERP_DEV_TENANT_ID` | unset | ERP tenant number that a dev login with a free name (`demo-partner`) stands for |
+| `WP_ERP_ALL_TENANTS` | `false` | use the clients of every ERP tenant for every login. Test ERP only: it mixes the clients of different companies |
+| `WP_ERP_MOCK_CUSTOMERS` | unset | simulated ERP only: JSON file of existing customers to exclude |
 
 ## API overview (`/api/v1`)
 

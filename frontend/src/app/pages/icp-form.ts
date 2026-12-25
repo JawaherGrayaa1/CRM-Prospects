@@ -71,7 +71,7 @@ const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
             @for (s of allSources; track s.key) {
               <label class="check"><input type="checkbox" [checked]="icp.sources.includes(s.key)"
                 (change)="toggle(icp.sources, s.key)" />
-                <span class="source" [class]="s.key"><app-icon [name]="s.icon" />{{ s.key === 'web' ? 'Recherche web en direct' : s.label }}</span></label>
+                <span class="source" [class]="s.key"><app-icon [name]="s.icon" />{{ s.key === 'web' ? 'Recherche web en direct' : s.key === 'erp' ? 'Clients inactifs de Wind ERP' : s.label }}</span></label>
             }
             <small class="muted">La recherche web visite les sites des entreprises trouvées et y relève emails et téléphones. Elle peut rallonger la recherche de plusieurs minutes.</small>
           </div>
@@ -84,7 +84,8 @@ const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
       @if (preview(); as p) {
         <p class="note" role="status"><app-icon name="info" /><span><b>{{ p.total_candidates | number }}</b> candidats avant dédoublonnage
           (@for (e of entries(p.candidates_by_source); track e[0]; let last = $last) {{{ sourceInfo(e[0]).label }} : {{ e[1] | number }}{{ last ? '' : ', ' }}}).
-          @if (icp.sources.includes('web')) { La recherche web en direct s'y ajoutera ; son volume n'est connu qu'une fois lancée. }</span></p>
+          @if (icp.sources.includes('web')) { La recherche web en direct s'y ajoutera ; son volume n'est connu qu'une fois lancée. }
+          @if (icp.sources.includes('erp')) { Les clients inactifs de Wind ERP seront lus au lancement. }</span></p>
       }
       <div class="actions">
         <button type="button" (click)="doPreview()">Estimer le volume</button>
@@ -103,7 +104,7 @@ export class IcpFormPage implements OnInit {
   sectors = signal<Sector[]>([]);
   governorates = signal<Governorate[]>([]);
   preview = signal<{ candidates_by_source: Record<string, number>; total_candidates: number } | null>(null);
-  allSources = ['overture', 'osm', 'web'].map(sourceInfo);
+  allSources = ['overture', 'osm', 'web', 'erp'].map(sourceInfo);
   sourceInfo = sourceInfo;
   weightKeys = Object.entries(SCORE_PARTS).map(([key, label]) => ({ key, label }));
   weights: Record<string, number> = { fit: 35, location: 20, contactability: 30, data_quality: 15 };
