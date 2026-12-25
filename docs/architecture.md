@@ -132,8 +132,8 @@ is the only way in. `RestErpClient` reads the client list page by page and keeps
 the tenant's own ERP number, so a token for the wrong tenant is an error, not an empty list
 (`WP_ERP_ALL_TENANTS` lifts this on the test ERP, on Jawaher's choice; keep it off in production). A
 list read in part also fails the search: offering an existing client as a prospect is worse than
-no result. Active clients are always excluded; inactive ones can be a prospect source
-(`sourcing/erp_clients.py`), off by default. Opportunities are still simulated, and without an ERP address `MockErpClient` (with an
+no result. Clients are excluded from the other sources; all of them can be a prospect source of
+their own (`sourcing/erp_clients.py`), off by default and not limited by the list size. Opportunities are still simulated, and without an ERP address `MockErpClient` (with an
 optional JSON fixture of customers) stands in for everything. Dev login stands in for the ERP's OIDC SSO and issues
 tokens with the same claims (`sub`, `tid`, `roles`).
 

@@ -162,20 +162,21 @@ async def test_search_fails_without_the_client_list(client, monkeypatch):
 
 
 @respx.mock
-async def test_inactive_clients_as_a_source(client):
+async def test_clients_as_a_source(client):
     rows = [
         row(1, name="Hôtel Marhaba Sousse", phone="73000001", state="ACTIVE"),
-        row(2, name="Résidence El Kantaoui", phone="98000002"),  # also on the map
+        row(2, name="SARL Kanta", phone="98000002"),  # the map knows it is a hotel
         row(3, name="Hotel Ancien Client", phone="25450898", email="contact@ancien.tn"),
-        row(4, name="nissaf", phone="25450899", web="nuova-1"),  # nothing says "hotel"
+        row(4, name="nissaf", phone="25450899", web="nuova-1", state="ACTIVE"),
+        row(5, name="Hotel Tunis", tiers_address=[{"city": "Tunis"}]),  # known to be elsewhere
     ]
     serve(lambda p: rows if p == 0 else [])
     auth = await login(client, "erp-source")
-    url = "/api/v1/lead-lists/{}/leads"
 
     async def found(**extra):
         ll = await _search(client, auth, **extra)
-        r = await client.get(url.format(ll["id"]), headers=auth["headers"])
+        url = f"/api/v1/lead-lists/{ll['id']}/leads"
+        r = await client.get(url, headers=auth["headers"])
         return ll["stats"], {x["company"]["name"]: x for x in r.json()["items"]}
 
     stats, leads = await found()  # the source is not ticked: no client at all
@@ -183,12 +184,25 @@ async def test_inactive_clients_as_a_source(client):
     assert "Residence El Kantaoui" not in leads and "Hotel Ancien Client" not in leads
 
     stats, leads = await found(sources=["overture", "osm", "erp"])
-    assert stats["candidates_by_source"]["erp"] == 2 and stats["excluded_existing_customers"] == 1
-    assert "Residence El Kantaoui" in leads and "Hotel Marhaba Sousse" not in leads
-    assert "nissaf" not in leads
+    assert stats["candidates_by_source"]["erp"] == 3 and stats["excluded_existing_customers"] == 0
+    assert stats["erp_clients_not_matched"] == 1 and "nissaf" not in leads
+    assert {"Hotel Marhaba Sousse", "Residence El Kantaoui", "Hotel Ancien Client"} <= set(leads)
     contacts = {c["value"]: c for c in leads["Hotel Ancien Client"]["contacts"]}
     assert contacts["+21625450898"]["provenance"][0]["source"] == "erp"
     assert "contact@ancien.tn" in contacts
+
+    _, leads = await found(sources=["erp"], sectors=[], governorates=[], keywords=["issa"])
+    assert set(leads) == {"nissaf"}
+
+
+@respx.mock
+async def test_every_client_whatever_the_list_size(client):
+    # 60 clients with one filler phone and domain stay 60 clients; the size limit is 50.
+    rows = [row(n, phone="71000009", email=f"c{n}@reseller.tn") for n in range(60)]
+    serve(lambda p: rows if p == 0 else [])
+    auth = await login(client, "erp-every")
+    ll = await _search(client, auth, sources=["erp"], sectors=[], governorates=[])
+    assert ll["stats"]["leads"] == 60 and ll["stats"]["erp_clients_not_matched"] == 0
 
 
 async def test_source_without_an_erp_is_reported(client, settings, monkeypatch):

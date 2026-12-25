@@ -53,6 +53,12 @@ const STAGES: Record<string, string> = {
             puis relancez la recherche.</span></div>
         }
 
+        @if (l.stats['erp_clients_not_matched']; as n) {
+          <div class="note" role="status"><span>{{ n | number }} clients de Wind ERP ne sont pas dans cette liste :
+            ni leur nom ni les autres sources n'indiquent qu'ils correspondent aux secteurs ou mots-clés du profil.
+            Pour les voir, créez un profil sans secteur, catégorie ni mot-clé, avec la seule source Wind ERP.</span></div>
+        }
+
         @if (webNotice(l); as w) { <div class="note" [class.error]="w.error" role="status"><span>{{ w.text }}</span></div> }
 
         <form class="card filters" (ngSubmit)="reload(true)">
