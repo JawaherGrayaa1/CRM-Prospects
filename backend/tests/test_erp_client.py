@@ -90,6 +90,18 @@ async def test_only_clients_of_the_tenant(settings):
         await client.fetch_clients("5")
 
 
+@respx.mock
+async def test_clients_of_all_tenants_only_when_asked(client, settings, monkeypatch):
+    rows = [row(1, phone="73000001", state="ACTIVE", tenant=1), row(2)]
+    serve(lambda p: rows if p == 0 else [])
+    auth = await login(client, "erp-all")
+    ll = await _search(client, auth)
+    assert ll["stats"]["excluded_existing_customers"] == 0
+    monkeypatch.setattr(settings, "erp_all_tenants", True)
+    ll = await _search(client, auth)
+    assert ll["stats"]["excluded_existing_customers"] == 1
+
+
 @pytest.mark.parametrize(
     ("answer", "says"),
     [

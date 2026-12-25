@@ -129,7 +129,8 @@ relay to the ERP's event bus (`lead.qualified`, `usage.reported`).
 
 **D9. The ERP is an interface.** The module never reads the ERP database. `ErpClient`
 is the only way in. `RestErpClient` reads the client list page by page and keeps only clients of
-the tenant's own ERP number, so a token for the wrong tenant is an error, not an empty list. A
+the tenant's own ERP number, so a token for the wrong tenant is an error, not an empty list
+(`WP_ERP_ALL_TENANTS` lifts this on the test ERP, on Jawaher's choice; keep it off in production). A
 list read in part also fails the search: offering an existing client as a prospect is worse than
 no result. Active clients are always excluded; inactive ones can be a prospect source
 (`sourcing/erp_clients.py`), off by default. Opportunities are still simulated, and without an ERP address `MockErpClient` (with an

@@ -152,9 +152,12 @@ def check_erp(
     from app.modules.erp.client import ErpError, RestErpClient, customer_keys
 
     s = get_settings()
-    tenant = tenant or s.erp_dev_tenant_id
-    if not s.erp_base_url or not tenant:
-        typer.echo("Set WP_ERP_BASE_URL and WP_ERP_DEV_TENANT_ID first.", err=True)
+    if not tenant and not s.erp_all_tenants:
+        tenant = s.erp_dev_tenant_id
+    if not s.erp_base_url or not (tenant or s.erp_all_tenants):
+        typer.echo(
+            "Set WP_ERP_BASE_URL, and WP_ERP_DEV_TENANT_ID or WP_ERP_ALL_TENANTS, first.", err=True
+        )
         raise typer.Exit(1)
     try:
         clients = asyncio.run(RestErpClient(s).fetch_clients(tenant))
@@ -163,7 +166,7 @@ def check_erp(
         raise typer.Exit(1) from e
     k = customer_keys(clients)
     typer.echo(
-        f"{len(clients)} clients of tenant {tenant}: {len(k.names)} names, "
+        f"{len(clients)} clients of {f'tenant {tenant}' if tenant else 'all tenants'}: {len(k.names)} names, "
         f"{len(k.phones)} phone numbers, {len(k.domains)} website or email domains."
     )
 

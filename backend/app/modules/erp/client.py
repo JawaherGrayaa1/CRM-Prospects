@@ -127,7 +127,7 @@ class MockErpClient:
         }
 
 
-_cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+_cache: dict[tuple[str, str | None], tuple[float, list[dict]]] = {}
 
 
 class RestErpClient(MockErpClient):
@@ -155,9 +155,11 @@ class RestErpClient(MockErpClient):
         _cache[key] = (time.monotonic() + self._s.erp_cache_s, clients)
         return clients
 
-    async def _erp_tenant(self, tenant_id: UUID) -> str:
+    async def _erp_tenant(self, tenant_id: UUID) -> str | None:
         """The ERP's own number for this tenant. Dev logins use free names ("demo-partner"):
-        they stand for WP_ERP_DEV_TENANT_ID."""
+        they stand for WP_ERP_DEV_TENANT_ID. None: every tenant (WP_ERP_ALL_TENANTS)."""
+        if self._s.erp_all_tenants:
+            return None
         async with tenant_session(tenant_id) as s:
             q = select(Tenant.erp_tenant_id).where(Tenant.id == tenant_id)
             ref = (await s.execute(q)).scalar_one() or ""
@@ -167,8 +169,8 @@ class RestErpClient(MockErpClient):
             return self._s.erp_dev_tenant_id
         raise ErpError(f"no ERP tenant number for '{ref}' (see WP_ERP_DEV_TENANT_ID)")
 
-    async def fetch_clients(self, erp_tenant: str) -> list[dict]:
-        """Every client of the tenant, inactive ones included. The ERP answers with the clients
+    async def fetch_clients(self, erp_tenant: str | None) -> list[dict]:
+        """Every client of the tenant (None: of all tenants), inactive ones included. The ERP answers with the clients
         of every tenant mixed together, and with some rows twice. Pages are read until one is
         empty, which works even if a server starts at page 1 or repeats its last page."""
         s = self._s
@@ -194,7 +196,7 @@ class RestErpClient(MockErpClient):
                         continue
                     seen.add(ref)
                     owner = row.get("tenantId") or c.get("tenantId")
-                    if kind == "CLIENT" and c and str(owner) == erp_tenant:
+                    if kind == "CLIENT" and c and erp_tenant in (None, str(owner)):
                         clients.append(c)
                 repeated = repeated + 1 if len(seen) == before else 0
                 if repeated == 2:
@@ -202,7 +204,7 @@ class RestErpClient(MockErpClient):
             else:
                 raise ErpError(f"more than {s.erp_max_pages} pages (see WP_ERP_MAX_PAGES)")
         if seen and not clients:
-            raise ErpError(f"the ERP answered, but with no client of tenant {erp_tenant}")
+            raise ErpError(f"the ERP answered, but with no client of tenant {erp_tenant or 'any'}")
         return clients
 
     async def _page(self, http: httpx.AsyncClient, page: int) -> list[dict]:
