@@ -235,6 +235,19 @@ one always takes a person's click, goes through `sending.deliver` like everythin
 only working hours and the daily limit. Its `step` is empty, so it never counts as a first email
 or a follow-up.
 
+**D16. The reply agent proposes, rules check, a person approves.** This covers the reply part of
+EF-54 only: first emails and campaign follow-ups stay on fixed rules. After a reply is sorted, the
+agent gets the conversation (addresses and phone numbers hidden), today's date and whether an
+opportunity is open, and picks one step of a closed list. `agent.refusal()` checks it; a refused
+step goes back to the agent with the reason, up to three times, then the reply is handed to a
+person. A person's own pick passes the same check. The step is a JSON answer with a fixed schema
+rather than native function calling: it is the call the app already makes, it works the same on
+OpenAI and Ollama, and OpenAI users report that some reasoning models refuse function tools on
+`/chat/completions`. A reply that tries to give orders can at worst cause a wrong proposal. A
+planned follow-up is a date on the reply plus a deferred job; the job does nothing if the date was
+changed, a newer reply came or the address was excluded. It writes a text, never an email. There is
+one agent call per reply (up to three when rules refuse), on top of the sorting call.
+
 ## Data sources
 
 | Source | What it gives | Licence | How it gets in |

@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     llm_max_leads_per_list: int = 100
     # Writing an email takes longer than returning a score, above all on a local Ollama model.
     draft_llm_timeout_s: float = 180.0
+    # With a provider set, an agent proposes the next step for each reply; a person approves it.
+    reply_agent_enabled: bool = True
 
     # Website reader
     crawler_enabled: bool = True

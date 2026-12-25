@@ -82,6 +82,12 @@ export interface Sending {
 export interface Exclusion { id: string; value: string; reason: 'unsubscribed' | 'manual' | 'reply'; created_at: string; }
 
 export type ReplyCategory = 'interested' | 'not_now' | 'wrong_person' | 'refused' | 'unsubscribe' | 'absent' | 'bounce' | 'other';
+export type NextStep = 'answer' | 'follow_up' | 'opportunity' | 'hand_over' | 'stop';
+/** The next step for a reply: proposed by the agent, then settled by a person. */
+export interface Decision {
+  status: 'thinking' | 'proposed' | 'approved' | 'dismissed' | 'failed' | 'due' | 'done';
+  action: NextStep | null; by: 'agent' | 'person' | null; reason: string; date: string | null; owner: string | null;
+}
 export interface Reply {
   id: string; test: boolean; company_id: string | null; company_name: string | null; list_id: string | null;
   from_email: string; from_name: string; subject: string; body: string; attachments: string[]; received_at: string;
@@ -89,6 +95,7 @@ export interface Reply {
   handled_at: string | null; handled_by: string | null;
   sent_to: string; sent_subject: string; sent_body: string | null; sent_at: string | null;
   suggestion: { status: 'writing' | 'ready'; body: string; origin: 'ai' | 'template' | null; issues: DraftIssue[] } | null;
+  decision: Decision | null; follow_up_at: string | null;
   answers: { body: string; to_email: string; sent_at: string; sent_by: string; uncertain: boolean }[];
   answer_to: string | null; answer_blocked: string | null; opportunity_id: string | null;
 }
@@ -104,8 +111,8 @@ export interface OpportunityDetail extends Opportunity {
   phones: string[]; website: string | null; address: string | null; history: Exchange[];
 }
 export interface ReplyPage {
-  items: Reply[]; total: number; counts: Partial<Record<ReplyCategory, number>>; todo: number;
-  reading: boolean; mailbox: string | null; synced_at: string | null; sync_error: string | null; ai: boolean;
+  items: Reply[]; total: number; counts: Partial<Record<ReplyCategory, number>>; todo: number; planned: number;
+  reading: boolean; mailbox: string | null; synced_at: string | null; sync_error: string | null; ai: boolean; agent: boolean;
 }
 
 export interface CampaignStep { delay_days: number; body: string; }

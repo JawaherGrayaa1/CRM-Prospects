@@ -35,7 +35,7 @@ def _audit(actor: str, action: str, o: Opportunity, **data) -> AuditLog:
     )
 
 
-async def _owner(s: AsyncSession, send: EmailSend) -> str:
+async def owner_of(s: AsyncSession, send: EmailSend) -> str:
     """The salesperson behind the email: who launched the campaign, or who sent it."""
     q = (
         select(Campaign.created_by)
@@ -65,7 +65,7 @@ async def follow_reply(
                     reply_id=reply.id,
                     contact_name=reply.from_name,
                     contact_email=reply.from_email,
-                    owner=await _owner(s, send),
+                    owner=await owner_of(s, send),
                 )
                 .on_conflict_do_nothing()
                 .returning(Opportunity)

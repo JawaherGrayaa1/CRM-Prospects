@@ -172,6 +172,23 @@ address; answers to companies need `WP_SENDING_MODE=live`.
 The ERP has no endpoint for opportunities yet, so the hand-over is simulated: nothing is written in the ERP.
 Opportunities that come from tests are marked **Test** and will never be handed over.
 
+## Reply agent
+
+With an AI model set (`WP_LLM_PROVIDER=openai` or `ollama`), an agent reads each reply in
+**Réponses** and proposes one next step with its reason: answer, write again on a date ("rappelez-moi
+en mars"), create an opportunity, hand over to a salesperson, or stop. You approve it, pick another
+step or ignore it. For replies received before, click **Demander à l'agent IA**.
+
+- The agent never sends an email. On the day of a follow-up, the reply comes back to **À traiter**
+  with a text to read and send.
+- Fixed rules check every step, the agent's and yours: a follow-up is 2 to 365 days away and never on
+  a weekend, one open opportunity per company, nothing for an excluded address.
+- Requests to stop, absences and undelivered emails are still handled by code, without the agent.
+- For a test reply, a day counts as a minute, as in test campaigns.
+- Each decision is in the audit log with its reason, the steps that were refused and the tokens used.
+
+`WP_REPLY_AGENT_ENABLED=false` turns it off.
+
 ## Existing clients from the ERP
 
 Searches leave out companies that are already clients in the ERP: same website or email domain,
@@ -223,6 +240,7 @@ All settings are environment variables prefixed `WP_` (see
 | `WP_PUBLIC_URL` | `http://localhost:8080` | public address of the app, for unsubscribe links |
 | `WP_MAIL_SECRET` | derived from the JWT secret | encrypts mailbox passwords and signs unsubscribe links; set it once and keep it |
 | `WP_LLM_MAX_LEADS_PER_LIST` | `100` | AI scores only the top N leads (cost cap) |
+| `WP_REPLY_AGENT_ENABLED` | `true` | with an AI set, propose the next step for each reply |
 | `WP_CRAWLER_ENABLED` | `true` | read company websites during searches |
 | `WP_CRAWLER_MAX_SITES_PER_LIST` | `150` | website reads per list (cost/time cap) |
 | `WP_CRAWLER_JS_RENDER` | `false` (`true` in Docker Compose) | render JavaScript-built sites in headless Chromium when their HTML is almost empty |
@@ -265,6 +283,7 @@ All settings are environment variables prefixed `WP_` (see
 | `GET /dashboard?days=30` | figures of the general dashboard for 7, 30, 90 or 365 days, and for the period before |
 | `GET /replies`, `GET/PATCH /replies/{id}`, `POST /replies/check` | inbox: sorted replies and bounces; correct or close one; read the mailbox now |
 | `POST /replies/{id}/suggestion`, `POST /replies/{id}/answer` | suggest an answer; send the one a person approved |
+| `POST /replies/{id}/decision`, `POST /replies/{id}/next-step` | ask the agent for a next step; carry out the one a person approved or picked |
 | `GET /opportunities`, `GET /opportunities/{id}`, `POST /opportunities/{id}/retry` | interested prospects with their history; hand over again after a failure |
 | `GET/POST /unsubscribe/{token}` | public unsubscribe page |
 | `GET /lead-lists/{id}/export.csv` | CSV (UTF-8 BOM, formula-injection safe) |

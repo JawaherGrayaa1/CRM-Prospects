@@ -14,14 +14,14 @@ import { Icon } from '../shared/icon';
   imports: [FormsModule, DatePipe, Icon],
   template: `
     <div class="divided">
-      <h4>Répondre</h4>
+      <h4>{{ reply().decision?.status === 'due' ? 'Relancer' : 'Répondre' }}</h4>
       @for (a of reply().answers; track a.sent_at) {
         <p class="muted after">{{ a.uncertain ? 'Peut-être envoyée' : 'Envoyée' }} le {{ a.sent_at | date: "dd/MM/yyyy à HH:mm" }} à {{ a.to_email }}</p>
         <p class="message sent-answer" dir="auto">{{ a.body }}</p>
       }
       @if (reply().suggestion?.status === 'writing') {
         <p class="actions after muted" role="status"><span class="spinner"></span>Une réponse est en cours de rédaction…</p>
-      } @else if (reply().answers.length && !writing()) {
+      } @else if (answered() && !writing()) {
         <button type="button" class="light after" (click)="write('')">Écrire un autre message</button>
       } @else {
         <label class="field after"><span>Votre réponse</span>
@@ -55,7 +55,9 @@ export class ReplyAnswer {
   issue = draftIssue;
   writing = computed(() => this.typed()[this.reply().id] !== undefined);
   suggested = computed(() => !this.writing());
-  text = computed(() => this.typed()[this.reply().id] ?? (this.reply().answers.length ? '' : this.reply().suggestion?.body ?? ''));
+  /** On the day of a planned follow-up, there is a new text to send even after an answer. */
+  answered = computed(() => this.reply().answers.length > 0 && this.reply().decision?.status !== 'due');
+  text = computed(() => this.typed()[this.reply().id] ?? (this.answered() ? '' : this.reply().suggestion?.body ?? ''));
   hint = computed(() => {
     const s = this.reply().suggestion;
     if (!s || this.writing()) return 'Votre signature est ajoutée. Rien ne part sans votre clic.';

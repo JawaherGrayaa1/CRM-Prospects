@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { IconName } from '../shared/icon';
-import { Lead, LeadList, LeadStatus, ReplyCategory, Campaign, DraftIssue, EnrollmentStatus, Opportunity } from './models';
+import { Lead, LeadList, LeadStatus, ReplyCategory, Campaign, DraftIssue, EnrollmentStatus, NextStep, Opportunity } from './models';
 
 export const LIST_STATUS: Record<LeadList['status'], string> = {
   queued: 'En attente', running: 'En cours', completed: 'Terminée', failed: 'Échec', cancelled: 'Annulée',
@@ -45,6 +45,9 @@ export const SENDING_ERRORS: Record<string, string> = {
   not_sent: "Le premier email n'est pas parti",
   bounce_is_final: "Un email non remis ne peut pas être reclassé",
   no_answer_wanted: "Ce message n'appelle pas de réponse", already_answered: 'Cette réponse a déjà été envoyée',
+  date_missing: 'Choisissez la date de la relance', date_too_soon: 'La relance doit être prévue au moins 2 jours plus tard',
+  date_too_far: "La relance doit être prévue dans l'année", already_opportunity: 'Une opportunité est déjà ouverte pour cette entreprise',
+  nothing_to_decide: "Il n'y a pas d'étape à choisir pour cette réponse", agent_off: "L'agent IA n'est pas activé",
   prospect_deleted: "Le prospect n'existe plus",
   answer_placeholder: 'Il reste un texte à compléter dans votre réponse', answer_empty_body: 'Votre réponse est vide',
   answer_forbidden_word: 'Votre réponse contient un mot que vous avez interdit',
@@ -66,6 +69,10 @@ export function draftIssue(i: DraftIssue): string {
 export const REPLY_CATEGORY: Record<ReplyCategory, string> = {
   interested: 'Intéressé', not_now: 'Pas maintenant', wrong_person: 'Mauvais contact', other: 'À lire',
   refused: 'Refus', unsubscribe: 'Désinscription', absent: 'Absent', bounce: 'Non remis',
+};
+export const NEXT_STEP: Record<NextStep, string> = {
+  answer: 'Répondre', follow_up: 'Relancer plus tard', opportunity: 'Créer une opportunité',
+  hand_over: 'Confier à un commercial', stop: 'Arrêter là',
 };
 export const CAMPAIGN_STATUS: Record<Campaign['status'], string> = {
   active: 'En cours', paused: 'En pause', stopped: 'Arrêtée', finished: 'Terminée',

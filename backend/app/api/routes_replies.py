@@ -10,6 +10,7 @@ from app.api.deps import TenantDB
 from app.api.schemas import (
     AnswerIn,
     AnswerOut,
+    NextStepIn,
     ReplyCategory,
     ReplyCheckOut,
     ReplyOut,
@@ -20,7 +21,7 @@ from app.core.config import get_settings
 from app.core.db import tenant_session
 from app.core.security import CurrentPrincipal, Writer
 from app.models import AuditLog, Company, EmailDraft, EmailReply, EmailSend, Opportunity
-from app.modules.replies import answers, service
+from app.modules.replies import agent, answers, service
 from app.modules.scoring.llm import get_provider
 from app.modules.sending import service as sending
 from app.modules.sending import smtp
@@ -98,6 +99,7 @@ async def list_replies(
     _: CurrentPrincipal,
     category: ReplyCategory | None = None,
     todo: bool = False,
+    planned: bool = False,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
@@ -109,6 +111,7 @@ async def list_replies(
     for condition in (
         *([kind == category] if category else []),
         *([EmailReply.handled_at.is_(None)] if todo else []),
+        *([EmailReply.follow_up_at.is_not(None)] if planned else []),
     ):
         q, total = q.where(condition), total.where(condition)
     q = (
@@ -116,17 +119,20 @@ async def list_replies(
         .limit(limit)
         .offset(offset)
     )
+    waits = select(func.count()).where(EmailReply.follow_up_at.is_not(None))
     m = await load_mailbox(db)
     return ReplyPage(
         items=await _outs(db, (await db.execute(q)).all()),
         total=(await db.execute(total)).scalar_one(),
         counts={k: n for k, n, _w in rows},
         todo=sum(w for _k, _n, w in rows),
+        planned=(await db.execute(waits)).scalar_one(),
         reading=bool(m and m.imap_host),
         mailbox=m.email if m else None,
         synced_at=m.synced_at if m else None,
         sync_error=m.sync_error if m else None,
         ai=get_provider(get_settings()).name != "none",
+        agent=agent.available(),
     )
 
 
@@ -182,6 +188,36 @@ async def suggest_answer(reply_id: UUID, db: TenantDB, _: Writer):
     if (row[0].suggestion or {}).get("status") != "writing":
         await answers.suggest_soon(db, row[0])
         await db.flush()
+    return await _one(db, reply_id)
+
+
+@router.post("/replies/{reply_id}/decision", response_model=ReplyOut)
+async def ask_agent(reply_id: UUID, db: TenantDB, _: Writer):
+    """Asks the agent for a (new) next step. It only proposes: nothing is carried out."""
+    row = await service.get_reply(db, reply_id, lock=True)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Reply not found")
+    reply, _send = row
+    if not agent.available():
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "agent_off"})
+    if reply.category is None or reply.category in agent.SETTLED or reply.follow_up_at:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "nothing_to_decide"})
+    await agent.decide_soon(db, reply)
+    await db.flush()
+    return await _one(db, reply_id)
+
+
+@router.post("/replies/{reply_id}/next-step", response_model=ReplyOut)
+async def take_next_step(reply_id: UUID, body: NextStepIn, db: TenantDB, p: Writer):
+    """Carries out the step a person approved or picked. No email is ever sent here."""
+    row = await service.get_reply(db, reply_id, lock=True)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Reply not found")
+    try:
+        await agent.take(db, *row, body.action, body.date, p.user_id)
+    except agent.NotAllowed as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": e.code}) from e
+    await db.flush()
     return await _one(db, reply_id)
 
 
