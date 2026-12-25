@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import {
-  Campaign, CampaignDetail, CampaignIn, Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
+  Campaign, CampaignDetail, CampaignIn, Dashboard, Draft, DraftBatch, DraftPage, Exclusion, Governorate, Icp, IcpIn, Language, Lead, LeadList, LeadPage, LeadStatus,
   Logo, MailboxIn, Opportunity, OpportunityDetail, Reply, ReplyCategory, ReplyPage, Sector, SenderProfile, SenderProfileOut, Sending, SignatureFile,
 } from './models';
 
@@ -30,6 +30,8 @@ export class ApiService {
   devLogin(body: { erp_tenant_id: string; tenant_name: string; email: string; roles: string[] }) {
     return this.http.post<{ access_token: string; tenant_id: string }>(`${BASE}/auth/dev-login`, body);
   }
+
+  dashboard(days: number) { return this.http.get<Dashboard>(`${BASE}/dashboard`, { params: { days } }); }
 
   sectors() { return this.http.get<Sector[]>(`${BASE}/reference/sectors`); }
   governorates() { return this.http.get<Governorate[]>(`${BASE}/reference/governorates`); }

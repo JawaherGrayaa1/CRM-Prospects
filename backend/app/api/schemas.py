@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import available_timezones
@@ -570,3 +570,48 @@ class CampaignDetail(CampaignOut):
 
 class CampaignStatusIn(BaseModel):
     status: Literal["active", "paused", "stopped"]
+
+
+# ----------------------------------------------------------------------- dashboard
+class DashboardFigures(BaseModel):
+    sent: int  # first emails and follow-ups
+    contacted: int  # companies those emails went to
+    replied: int  # of these companies, how many answered
+    meetings: int | None = None  # not tracked yet: never a made-up zero
+    opportunities: int
+
+
+class DashboardWeek(BaseModel):
+    start: date
+    number: int
+    replies: int
+
+
+class DashboardEvent(BaseModel):
+    type: Literal["sent", "follow_up", "reply", "blocked", "paused", "to_validate", "unsubscribed"]
+    at: datetime
+    count: int
+    company: str | None
+    list_id: UUID | None
+    list_name: str | None
+    detail: str | None
+
+
+class DashboardCampaign(BaseModel):
+    id: UUID
+    name: str
+    test: bool
+    status: Literal["active", "paused"]
+    contacted: int
+    replied: int
+    meetings: int | None = None
+
+
+class DashboardOut(BaseModel):
+    days: int
+    test: bool  # figures of test emails: nothing has left for a company yet
+    current: DashboardFigures
+    previous: DashboardFigures
+    weeks: list[DashboardWeek]
+    activity: list[DashboardEvent]
+    campaigns: list[DashboardCampaign]

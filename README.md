@@ -152,6 +152,15 @@ campaign takes at most three companies, sends everything to your test address, a
 minute per day of delay. Answer one of the emails: its follow-ups stop, the others go on. Real
 campaigns need `WP_SENDING_MODE=live`.
 
+## Dashboard
+
+**Tableau de bord** is the home page: emails sent, reply rate, opportunities (each compared with
+the period before), replies per week, recent activity and running campaigns. The reply rate is the
+share of the companies written to in the period that answered; absences, bounces and unsubscribes
+are not answers. Test emails are never added to real ones: until a first email leaves for a company,
+the page shows the figures of the tests and says so. Meetings are not tracked yet, so they show
+**Non disponible**.
+
 ## Answers and opportunities
 
 When a reply is sorted as interested, an opportunity is created in **Opportunités** with the
@@ -253,6 +262,7 @@ All settings are environment variables prefixed `WP_` (see
 | `GET /drafts/{id}/preview`, `POST /drafts/{id}/test-send` | the email as received; send it to the test address |
 | `POST /drafts/{id}/send`, `/cancel-send`, `POST /lead-lists/{id}/send-approved` | send to companies (live mode only) |
 | `GET/POST /campaigns`, `GET /campaigns/{id}`, `POST /campaigns/{id}/status`, `POST /campaigns/{id}/enrollments/{eid}/stop` | follow-up campaigns: launch, watch, pause or stop, stop one company |
+| `GET /dashboard?days=30` | figures of the general dashboard for 7, 30, 90 or 365 days, and for the period before |
 | `GET /replies`, `GET/PATCH /replies/{id}`, `POST /replies/check` | inbox: sorted replies and bounces; correct or close one; read the mailbox now |
 | `POST /replies/{id}/suggestion`, `POST /replies/{id}/answer` | suggest an answer; send the one a person approved |
 | `GET /opportunities`, `GET /opportunities/{id}`, `POST /opportunities/{id}/retry` | interested prospects with their history; hand over again after a failure |
