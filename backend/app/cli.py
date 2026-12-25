@@ -142,6 +142,32 @@ def _load(admin, overture: Path | None, osm_dir: Path | None, osm_release: str |
     return loaded
 
 
+@cli.command("check-erp")
+def check_erp(
+    tenant: str = typer.Option(None, help="ERP tenant number. Default: WP_ERP_DEV_TENANT_ID"),
+) -> None:
+    """Read the client list from the ERP and count what searches can recognise. Changes nothing."""
+    import asyncio
+
+    from app.modules.erp.client import ErpError, RestErpClient, customer_keys
+
+    s = get_settings()
+    tenant = tenant or s.erp_dev_tenant_id
+    if not s.erp_base_url or not tenant:
+        typer.echo("Set WP_ERP_BASE_URL and WP_ERP_DEV_TENANT_ID first.", err=True)
+        raise typer.Exit(1)
+    try:
+        clients = asyncio.run(RestErpClient(s).fetch_clients(tenant))
+    except ErpError as e:
+        typer.echo(f"ERP: {e}", err=True)
+        raise typer.Exit(1) from e
+    k = customer_keys(clients)
+    typer.echo(
+        f"{len(clients)} clients of tenant {tenant}: {len(k.names)} names, "
+        f"{len(k.phones)} phone numbers, {len(k.domains)} website or email domains."
+    )
+
+
 @cli.command("provision-tenant")
 def provision_tenant(erp_tenant_id: str, name: str) -> None:
     """Create a tenant (what the ERP's module.subscribed event will trigger)."""

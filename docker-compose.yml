@@ -25,6 +25,9 @@ x-backend-env: &backend-env
   WP_PUBLIC_URL: ${WP_PUBLIC_URL:-http://localhost:8080}
   WP_MAIL_SECRET: ${WP_MAIL_SECRET:-}
   WP_SMTP_ALLOW_INSECURE: ${WP_SMTP_ALLOW_INSECURE:-false}
+  WP_ERP_BASE_URL: ${WP_ERP_BASE_URL:-}
+  WP_ERP_TOKEN: ${WP_ERP_TOKEN:-}
+  WP_ERP_DEV_TENANT_ID: ${WP_ERP_DEV_TENANT_ID:-}
   WP_CORS_ORIGINS: '["http://localhost:8080","http://localhost:4200"]'
 
 services:

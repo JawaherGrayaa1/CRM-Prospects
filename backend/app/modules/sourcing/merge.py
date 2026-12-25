@@ -92,7 +92,7 @@ def _same_place(a: CandidateRecord, b: CandidateRecord) -> bool:
 
 
 # Prefer richer, more reliable sources when choosing the display name / category.
-_SOURCE_PRIORITY = {"overture": 0, "osm": 1, "web": 2}
+_SOURCE_PRIORITY = {"overture": 0, "osm": 1, "web": 2, "erp": 3}
 
 
 def _compatible(a: CandidateRecord, b: CandidateRecord) -> bool:

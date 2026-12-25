@@ -12,7 +12,7 @@ import { PageHead } from '../shared/page-head';
 import { Paginator } from '../shared/paginator';
 
 const STAGES: Record<string, string> = {
-  search: 'Recherche dans les sources', web_read: 'Lecture des sites trouvés sur le web', pre_score: 'Fusion et pré-score',
+  erp_clients: "Lecture des clients de l'ERP", search: 'Recherche dans les sources', web_read: 'Lecture des sites trouvés sur le web', pre_score: 'Fusion et pré-score',
   enrich: 'Lecture des sites web', ai_score: 'Score IA',
 };
 
@@ -34,7 +34,8 @@ const STAGES: Record<string, string> = {
           <button type="button" (click)="cancel()">Annuler la recherche</button>
         </div>
       }
-      @if (l.status === 'failed') { <div class="note error" role="alert">La recherche a échoué. Relancez-la depuis le profil cible ; si le problème continue, contactez votre administrateur.</div> }
+      @if (l.status === 'failed' && l.error?.startsWith('ErpError')) { <div class="note error" role="alert">La liste des clients n'a pas pu être lue dans l'ERP. La recherche s'est arrêtée pour ne pas proposer vos clients comme prospects. Réessayez plus tard ; si le problème continue, demandez à votre administrateur de vérifier l'accès à l'ERP.</div> }
+      @else if (l.status === 'failed') { <div class="note error" role="alert">La recherche a échoué. Relancez-la depuis le profil cible ; si le problème continue, contactez votre administrateur.</div> }
       @if (l.status === 'cancelled') { <div class="note">Cette recherche a été annulée.</div> }
 
       @if (l.status === 'completed') {
@@ -65,6 +66,9 @@ const STAGES: Record<string, string> = {
         <div class="card stats">
           <div><b>{{ l.stats['candidates'] ?? 0 | number }}</b><span>candidats</span></div>
           <div><b>{{ l.stats['merged_companies'] ?? 0 | number }}</b><span>entreprises uniques</span></div>
+          @if (l.stats['excluded_existing_customers']; as n) {
+            <div><b>{{ n | number }}</b><span>déjà clients dans l'ERP, écartés</span></div>
+          }
           @if (l.stats['web_search']; as w) {
             <div><b>{{ w.companies ?? 0 | number }}</b><span>entreprises trouvées par la recherche web</span></div>
           }

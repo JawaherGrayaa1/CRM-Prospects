@@ -53,7 +53,7 @@ monolith**: modules (`places`, `sourcing`, `enrichment`, `scoring`, `leads`, `jo
 | `modules/campaigns/` | follow-up sequences: enrol companies, send each step, stop on reply, bounce or unsubscribe |
 | `modules/crm/` | interested prospects: the opportunity, its history, the hand-over to the ERP |
 | `modules/jobs/` | Postgres job queue (enqueue, claim, heartbeat, retry/backoff) |
-| `modules/erp/` | boundary to WIND ERP (mocked until the ERP exposes its API) |
+| `modules/erp/` | boundary to WIND ERP (real client list, simulated opportunities) |
 | `api/` | REST routes and schemas |
 | `worker.py`, `cli.py` | worker process; operational commands |
 
@@ -128,8 +128,12 @@ credits (§3.4). State changes write `domain_events` in the same transaction, re
 relay to the ERP's event bus (`lead.qualified`, `usage.reported`).
 
 **D9. The ERP is an interface.** The module never reads the ERP database. `ErpClient`
-(mocked for now, with an optional JSON fixture of existing customers to exclude) is
-where the real REST client goes. Dev login stands in for the ERP's OIDC SSO and issues
+is the only way in. `RestErpClient` reads the client list page by page and keeps only clients of
+the tenant's own ERP number, so a token for the wrong tenant is an error, not an empty list. A
+list read in part also fails the search: offering an existing client as a prospect is worse than
+no result. Active clients are always excluded; inactive ones can be a prospect source
+(`sourcing/erp_clients.py`), off by default. Opportunities are still simulated, and without an ERP address `MockErpClient` (with an
+optional JSON fixture of customers) stands in for everything. Dev login stands in for the ERP's OIDC SSO and issues
 tokens with the same claims (`sub`, `tid`, `roles`).
 
 **D10. Drafts are written by a model, checked by code, approved by a person.** Each
@@ -261,7 +265,8 @@ point-in-polygon on OSM admin boundaries.
 
 1. Rest of the sending stage: Google and Microsoft OAuth, SPF/DKIM/DMARC checks, several
    mailboxes, the AI agent (EF-02, EF-06, EF-40, EF-46, EF-54).
-2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the ERP mock for its REST API.
+2. Swap dev login for the ERP's OIDC (RS256 + JWKS), and the simulated hand-over of
+   opportunities for the ERP's API.
 3. Email verification provider (valid / risky / invalid) before any sending.
 4. Credits enforcement on the usage ledger, per-plan feature flags.
 5. Outbox relay to the ERP event bus.

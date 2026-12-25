@@ -156,9 +156,21 @@ def _norm(text: str) -> str:
     return " ".join(filter(None, map(normalize_text, runs)))
 
 
-def _has(text: str, phrase: str) -> bool:
+def has_phrase(text: str, phrase: str) -> bool:
     """Whole-word match that also accepts a plural; both sides normalised."""
     return bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}s?(?!\w)", text) is not None
+
+
+def sectors_in(text: str, keys: list[str], label: str = "") -> list[str]:
+    """Which of these sectors a normalised text is about. `label`: a domain name, where words
+    are glued together."""
+    out = []
+    for key in keys:
+        words = {normalize_text(k) for k in SECTORS[key].keywords} if key in SECTORS else set()
+        words -= _WEAK_KEYWORDS
+        if any(has_phrase(text, w) or (len(w) >= 5 and w in label) for w in words):
+            out.append(key)
+    return out
 
 
 def _place_name(name: str) -> str:
@@ -208,26 +220,21 @@ def assess(icp: dict, site: SiteFacts, localities: dict[str, str]) -> Verdict:
     topic = _norm(" ".join([site.domain.split(".")[0], site.title, site.summary]))
     everything = _norm(" ".join([site.title, site.summary, site.text, *site.addresses]))
 
-    if any(_has(topic, normalize_text(k)) for k in icp.get("exclude_keywords") or []):
+    if any(has_phrase(topic, normalize_text(k)) for k in icp.get("exclude_keywords") or []):
         return Verdict(False, "excluded")
 
     in_tunisia = (
         site.domain.endswith(".tn")
-        or any(_has(everything, w) for w in ("tunisie", "tunisia", "تونس"))
+        or any(has_phrase(everything, w) for w in ("tunisie", "tunisia", "تونس"))
         or re.search(r"(?:\+|00)\s?216", " ".join([site.summary, site.text])) is not None
     )
     if not in_tunisia:
         return Verdict(False, "not_tunisia")
 
-    sectors = []
-    for key in icp.get("sectors") or []:
-        words = {normalize_text(k) for k in SECTORS[key].keywords} if key in SECTORS else set()
-        words -= _WEAK_KEYWORDS
-        if any(_has(topic, w) or (len(w) >= 5 and w in label) for w in words):
-            sectors.append(key)
+    sectors = sectors_in(topic, icp.get("sectors") or [], label)
     other = [normalize_text(k) for k in icp.get("keywords") or []]
     other += [normalize_text(c.replace("_", " ")) for c in icp.get("categories") or []]
-    if not sectors and not any(_has(topic, k) for k in other):
+    if not sectors and not any(has_phrase(topic, k) for k in other):
         return Verdict(False, "off_target")
 
     targets = frozenset(icp.get("governorates") or ())
@@ -237,7 +244,8 @@ def assess(icp: dict, site: SiteFacts, localities: dict[str, str]) -> Verdict:
     if targets and gov and gov not in targets:
         return Verdict(False, "elsewhere", sectors, gov)
     locality = next(
-        (loc for loc in icp.get("localities") or [] if _has(everything, normalize_text(loc))), None
+        (loc for loc in icp.get("localities") or [] if has_phrase(everything, normalize_text(loc))),
+        None,
     )
     return Verdict(True, "", sectors, gov, locality)
 
