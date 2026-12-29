@@ -94,6 +94,7 @@ export function sendingReason(error: string): string {
 export interface SourceInfo { key: string; label: string; icon: IconName; }
 const SOURCES: Record<string, Omit<SourceInfo, 'key'>> = {
   overture: { label: 'Overture Maps', icon: 'pin' },
+  annupro: { label: 'Annu-Pro', icon: 'list' },
   osm: { label: 'OpenStreetMap', icon: 'map' },
   web: { label: 'Recherche web', icon: 'prospecting' },
   erp: { label: 'Wind ERP', icon: 'deal' },

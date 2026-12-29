@@ -104,12 +104,12 @@ export class IcpFormPage implements OnInit {
   sectors = signal<Sector[]>([]);
   governorates = signal<Governorate[]>([]);
   preview = signal<{ candidates_by_source: Record<string, number>; total_candidates: number } | null>(null);
-  allSources = ['overture', 'osm', 'web', 'erp'].map(sourceInfo);
+  allSources = ['overture', 'annupro', 'osm', 'web', 'erp'].map(sourceInfo);
   sourceInfo = sourceInfo;
   weightKeys = Object.entries(SCORE_PARTS).map(([key, label]) => ({ key, label }));
   weights: Record<string, number> = { fit: 35, location: 20, contactability: 30, data_quality: 15 };
   icp: IcpIn = { name: '', description: '', sectors: [], categories: [], governorates: [], localities: [],
-                 keywords: [], exclude_keywords: [], sources: ['overture', 'osm', 'web'], require_contact: false,
+                 keywords: [], exclude_keywords: [], sources: ['overture', 'annupro', 'osm', 'web'], require_contact: false,
                  min_score: 0, weights: {} };
   localities = ''; keywords = ''; excludes = ''; categories = '';
 

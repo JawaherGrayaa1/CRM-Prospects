@@ -60,8 +60,8 @@ class PlaceRow:
     source: str
     source_id: str
     name: str
-    lat: float
-    lon: float
+    lat: float | None
+    lon: float | None
     source_release: str | None = None
     category: str | None = None
     category_path: list[str] = field(default_factory=list)
@@ -74,9 +74,10 @@ class PlaceRow:
     socials: list[str] = field(default_factory=list)
     source_confidence: float | None = None
     operating_status: str | None = None
-    # computed
+    # Set by a source that maps its own categories; otherwise worked out from `category`.
+    sectors: list[str] | None = None
+    # Only used for a place without coordinates; otherwise they decide.
     governorate_code: str | None = None
-    delegation: str | None = None
 
 
 @dataclass
@@ -113,7 +114,11 @@ def _finalize(row: PlaceRow, admin: AdminLookup, stats: LoadStats) -> list | Non
     if not is_prospectable(row.source, row.category):
         stats.skipped_not_prospect += 1
         return None
-    gov, deleg = admin.lookup(row.lon, row.lat)
+    gov = deleg = None
+    if row.lat is not None and row.lon is not None:
+        gov, deleg = admin.lookup(row.lon, row.lat)
+    else:  # no coordinates: trust the governorate the source states
+        gov = row.governorate_code
     if gov is None:  # outside Tunisia (the bbox includes parts of Algeria/Libya)
         stats.skipped_outside += 1
         return None
@@ -137,7 +142,11 @@ def _finalize(row: PlaceRow, admin: AdminLookup, stats: LoadStats) -> list | Non
         normalize_name(row.name),
         row.category,
         _pg_array(row.category_path),
-        _pg_array(sectors_for(row.source, row.category, row.category_path)),
+        _pg_array(
+            sectors_for(row.source, row.category, row.category_path)
+            if row.sectors is None
+            else row.sectors
+        ),
         row.lat,
         row.lon,
         gov,
