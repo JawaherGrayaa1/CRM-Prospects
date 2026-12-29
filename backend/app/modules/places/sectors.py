@@ -522,5 +522,9 @@ def sectors_for(source: str, category: str | None, path: list[str] | None = None
 def is_prospectable(source: str, category: str | None) -> bool:
     if category is None:
         return True
+    if source == "annupro":
+        from app.modules.places.annu_pro import is_public_body
+
+        return not is_public_body(category)
     pool = NON_PROSPECT_OVERTURE if source == "overture" else NON_PROSPECT_OSM
     return category not in pool

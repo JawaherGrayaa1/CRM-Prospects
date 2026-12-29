@@ -159,7 +159,7 @@ def database():
     with eng.begin() as c:
         c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
         c.execute(text("GRANT USAGE ON SCHEMA public TO wind_app"))
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
     with eng.begin() as c:
         for p in PLACES:
             c.execute(

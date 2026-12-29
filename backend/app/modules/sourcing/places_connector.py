@@ -1,4 +1,4 @@
-"""Connector over the local reference `places` table (Overture, OSM extracts)."""
+"""Connector over the local reference `places` table (Overture, Annu-Pro and OSM extracts)."""
 
 from __future__ import annotations
 

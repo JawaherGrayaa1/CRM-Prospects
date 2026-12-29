@@ -16,7 +16,7 @@ lead.** Sending exists but only reaches a test address by default (D12).
                                                                    │ lead_list + job row
                                                                    ▼
  Overture (S3) ─► extract ─► load ─►  ┌──────────────────────────────────────────────┐
- OSM shapefiles ───────────► load ─►  │ PostgreSQL 16                                │
+ OSM files, Annu-Pro CSV ─► load ─►  │ PostgreSQL 16                                │
                                       │  places (global reference, read-only)        │
                                       │  tenant tables under row-level security      │
                                       │  jobs (queue) · usage_events · domain_events │
@@ -241,12 +241,17 @@ or a follow-up.
 |---|---|---|---|
 | Overture Maps places (release 2026-11-18.0) | name, category, location, websites, phones, emails, socials, confidence | CDLA-Permissive-2.0 (some sources ODbL) | `cli extract-overture` reads the public S3 bucket with bbox pushdown, then `cli load-places` |
 | OpenStreetMap (Geofabrik shapefile, 2026-12-09) | name, category, location; admin boundaries | ODbL (attribution, share-alike on a public derived DB) | `cli load-places --osm-dir` |
+| Annu-Pro directory (CSV export, 2026-12-29) | name, activities, address, phones, emails, website, location for most | publisher's permission; not redistributable | `annu-pro-companies.csv` in `data/annu-pro/`, loaded by `cli ensure-places` or `cli load-places --annu-pro` |
 | Web search (SearXNG or Brave) | addresses of company websites | engine terms; Brave needs a plan with storage rights to keep its results | worker, at search time |
 | Company websites | emails, phones, short text for AI | site terms; robots.txt obeyed | worker, at search time |
 
 Loaded on 2026-12-15: 69,374 Overture places (56,070 with phone, 35,860 with email,
 20,380 with website) and 15,059 named OSM places, each assigned a governorate by
 point-in-polygon on OSM admin boundaries.
+
+Annu-Pro's own activity labels are mapped to our sectors in `places/annu_pro.py`. Its public
+bodies (town halls, courts) are skipped. A company without a pin keeps the governorate the
+directory states and has no coordinates.
 
 ## Scaling and production notes
 

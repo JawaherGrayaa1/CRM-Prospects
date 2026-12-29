@@ -38,6 +38,11 @@ Optional: to add OpenStreetMap places too, unzip the Geofabrik Tunisia shapefile
 docker compose --profile tools run --rm places-loader   # re-downloads Overture, reloads all
 ```
 
+Optional: to add the companies of the Annu-Pro directory, put its export,
+`annu-pro-companies.csv`, in `data/annu-pro/` and run `docker compose up -d`. The file is
+loaded once, next to the places already there. After replacing it with a newer export, use
+the refresh command above. The file is not in this repository: it holds contact details.
+
 Then open http://localhost:8080, sign in with any partner id (dev login), create a
 profile and click **Enregistrer et lancer la recherche**. API docs:
 http://localhost:8000/api/docs.
@@ -58,8 +63,9 @@ sudo -u postgres psql -d wind_test -c "ALTER SCHEMA public OWNER TO wind_owner"
 cd backend
 uv sync
 uv run playwright install --only-shell chromium   # optional: JS-site fallback (WP_CRAWLER_JS_RENDER)
-uv run alembic upgrade head
-uv run python -m app.cli ensure-places --data-dir ../data --osm-dir ../data/osm
+uv run alembic upgrade heads
+uv run python -m app.cli ensure-places --data-dir ../data --osm-dir ../data/osm \
+  --annu-pro ../data/annu-pro/annu-pro-companies.csv
 uv run uvicorn app.main:app --reload --port 8000      # terminal 1
 uv run python -m app.worker                           # terminal 2
 
@@ -273,5 +279,6 @@ All settings are environment variables prefixed `WP_` (see
 
 Overture Maps places: CDLA-Permissive-2.0 (some contributing sources ODbL).
 OpenStreetMap: © OpenStreetMap contributors, ODbL. Show attribution in the product, and
-check ODbL share-alike before redistributing a derived database. `data/` is not
+check ODbL share-alike before redistributing a derived database. Annu-Pro: used with its
+publisher's permission; do not redistribute the export. `data/` is not
 committed; regenerate it with the CLI.

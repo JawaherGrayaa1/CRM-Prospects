@@ -2,9 +2,9 @@
 
 Two records are the same company when they share a website domain, share a phone
 number, or have very similar names within ~150 m. A record without coordinates (found on
-the web) can also match on its exact name within a governorate. Matching uses union-find over those
-edges, with a spatial grid so name comparisons stay local (O(n) neighbourhoods rather
-than O(n^2) over a whole governorate).
+the web, or in a directory without a pin) can also match on its exact name within a
+governorate. Matching uses union-find over those edges, with a spatial grid so name
+comparisons stay local (O(n) neighbourhoods rather than O(n^2) over a whole governorate).
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def _same_place(a: CandidateRecord, b: CandidateRecord) -> bool:
 
 
 # Prefer richer, more reliable sources when choosing the display name / category.
-_SOURCE_PRIORITY = {"overture": 0, "osm": 1, "web": 2, "erp": 3}
+_SOURCE_PRIORITY = {"overture": 0, "annupro": 1, "osm": 2, "web": 3, "erp": 4}
 
 
 def _compatible(a: CandidateRecord, b: CandidateRecord) -> bool:

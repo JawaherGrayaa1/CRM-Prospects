@@ -4,6 +4,7 @@ from app.modules.sourcing.places_connector import PlacesTableConnector
 # Default reliability of each source's values (used for contact confidence, EF-SRC-12).
 _CONNECTORS: dict[str, SourceConnector] = {
     "overture": PlacesTableConnector("overture", reliability=0.65),
+    "annupro": PlacesTableConnector("annupro", reliability=0.6),
     "osm": PlacesTableConnector("osm", reliability=0.55),
 }
 

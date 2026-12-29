@@ -54,7 +54,7 @@ services:
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
         INSTALL_CHROMIUM: ${INSTALL_CHROMIUM:-true}
-    command: ["alembic", "upgrade", "head"]
+    command: ["alembic", "upgrade", "heads"]
     environment: *backend-env
     depends_on:
       db: { condition: service_healthy }
@@ -104,8 +104,9 @@ services:
 
   # Loads the reference places on first start: if the places table is empty, downloads
   # Overture places and boundaries for Tunisia (a few minutes, needs Internet) and loads
-  # them, plus the Geofabrik OSM shapefiles if you put them in ./data/osm. Exits at once
-  # when places are already loaded. Logs: docker compose logs places-init
+  # them, plus the Geofabrik OSM shapefiles if you put them in ./data/osm and the Annu-Pro
+  # export if you put annu-pro-companies.csv in ./data/annu-pro. Exits at once when all of
+  # that is already loaded; an Annu-Pro file added later is loaded at the next start. Logs: docker compose logs places-init
   places-init:
     build: *backend-build
     command: ["python", "-m", "app.cli", "ensure-places"]
@@ -113,11 +114,12 @@ services:
     volumes:
       - placesdata:/app/data
       - ./data/osm:/app/data/osm:ro
+      - ./data/annu-pro:/app/data/annu-pro:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: "no"
 
-  # One-off refresh (new Overture release, new OSM files):
+  # One-off refresh (new Overture release, new OSM or Annu-Pro files):
   # docker compose --profile tools run --rm places-loader
   places-loader:
     build: *backend-build
@@ -126,6 +128,7 @@ services:
     volumes:
       - placesdata:/app/data
       - ./data/osm:/app/data/osm:ro
+      - ./data/annu-pro:/app/data/annu-pro:ro
     command: ["python", "-m", "app.cli", "ensure-places", "--force"]
     depends_on:
       migrate: { condition: service_completed_successfully }

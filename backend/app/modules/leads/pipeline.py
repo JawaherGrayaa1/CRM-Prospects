@@ -62,6 +62,7 @@ CREDIT_COSTS = {"search": 0, "website_read": 1, "ai_score": 1, "ai_draft": 1, "w
 ENRICH_TTL = timedelta(days=30)
 SOURCE_RELIABILITY = {
     "overture": 0.65,
+    "annupro": 0.6,
     "osm": 0.55,
     "website": WEBSITE_RELIABILITY,
     "web": 0.6,

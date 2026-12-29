@@ -191,7 +191,12 @@ def company_facts(company, icp: dict, ai_reason: str | None) -> dict:
 
 
 # ------------------------------------------------------------------------ footer
-_SOURCE_LABELS = {"overture": "Overture Maps", "osm": "OpenStreetMap", "web": "Web"}
+_SOURCE_LABELS = {
+    "overture": "Overture Maps",
+    "annupro": "Annu-Pro",
+    "osm": "OpenStreetMap",
+    "web": "Web",
+}
 _SOURCE_NOTICE = {
     "fr": "Vos coordonnées professionnelles proviennent de sources publiques : {sources}.",
     "en": "Your business contact details come from public sources: {sources}.",
